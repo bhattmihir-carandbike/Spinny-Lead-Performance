@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Spinny Lead Performance Dashboard</title>
+<link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <h1>Lead Performance Dashboard</h1>
+      <span class="subtitle">Internal vs External PI &middot; City / Month / Source</span>
+    </div>
+    <div class="topbar-right">
+      <div class="status-block">
+        <span id="dataStatusDot" class="status-dot status-loading"></span>
+        <span id="dataStatusText">Loading&hellip;</span>
+      </div>
+      <div class="refresh-info">
+        <span id="lastRefreshText">Never refreshed</span>
+      </div>
+      <button id="refreshBtn" class="btn btn-primary">
+        <span class="btn-icon">&#x21bb;</span> Refresh data
+      </button>
+    </div>
+  </header>
+
+  <div id="errorBanner" class="error-banner hidden"></div>
+
+  <main id="appMain" class="app-main hidden">
+
+    <section class="filters-bar" aria-label="Filters">
+      <div class="filter-group">
+        <label>Month</label>
+        <div class="multiselect" id="filterMonth" data-filter="month"></div>
+      </div>
+      <div class="filter-group">
+        <label>City</label>
+        <div class="multiselect searchable" id="filterCity" data-filter="city"></div>
+      </div>
+      <div class="filter-group">
+        <label>Source</label>
+        <div class="multiselect" id="filterSource" data-filter="source"></div>
+      </div>
+      <div class="filter-group">
+        <label>Status <span class="optional-tag">optional</span></label>
+        <div class="multiselect" id="filterStatus" data-filter="status"></div>
+      </div>
+      <div class="filter-group filter-actions">
+        <button id="resetFiltersBtn" class="btn btn-ghost">Reset filters</button>
+      </div>
+    </section>
+
+    <section class="dq-panel" id="dqPanel" aria-label="Data quality summary">
+      <button class="dq-toggle" id="dqToggle">Data quality &amp; reconciliation <span id="dqChevron">&#9656;</span></button>
+      <div class="dq-body hidden" id="dqBody"></div>
+    </section>
+
+    <section class="matrix-section">
+      <div class="matrix-toolbar">
+        <div class="row-dim-label">Rows: <strong>City</strong>
+          <span class="muted-note">(State view: see README &mdash; deferred pending a reliable city&rarr;state reference)</span>
+        </div>
+        <div class="legend">
+          <span class="legend-chip chip-meta">Meta</span>
+          <span class="legend-chip chip-organic">Organic</span>
+          <span class="legend-chip chip-crosssell">Cross Sell</span>
+          <span class="legend-chip chip-notmapped">Not Mapped</span>
+          <span class="legend-chip chip-total">Total</span>
+        </div>
+      </div>
+      <div class="table-scroll" id="tableScroll">
+        <table id="matrixTable" class="matrix-table"></table>
+      </div>
+    </section>
+  </main>
+
+  <div id="loadingOverlay" class="loading-overlay">
+    <div class="spinner"></div>
+    <div id="loadingText">Fetching data from Google Sheets&hellip;</div>
+  </div>
+
+  <script src="js/csvParser.js"></script>
+  <script src="js/constants.js"></script>
+  <script src="js/dataPipeline.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
