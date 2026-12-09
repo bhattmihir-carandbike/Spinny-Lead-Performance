@@ -111,5 +111,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('collapseAllBtn').addEventListener('click', () => {
     if (currentData) collapseAllGroups(currentData);
   });
+  window.addEventListener('resize', () => updateMatrixLayout());
   refresh(true);
 });

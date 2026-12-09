@@ -15,6 +15,20 @@ function effectiveSet(selected, universe) {
   return selected.size === 0 ? new Set(universe) : selected;
 }
 
+// ---- Freeze-pane layout: #tableScroll's height is sized to exactly fill what's left of
+// the viewport below the (fixed-height, non-scrolling) matrix toolbar, so once
+// .matrix-card is pinned to the top of the viewport (see its position:sticky in
+// styles.css), the toolbar and the table's own sticky header rows form a stationary
+// frame and only the body rows scroll inside #tableScroll. Re-measured on every render
+// and on resize, since the toolbar can wrap to more than one line at narrow widths. ----
+function updateMatrixLayout() {
+  const toolbar = document.querySelector('.matrix-toolbar');
+  const scroller = document.getElementById('tableScroll');
+  if (!toolbar || !scroller) return;
+  const toolbarH = Math.ceil(toolbar.getBoundingClientRect().height);
+  scroller.style.height = `calc(100vh - ${toolbarH}px)`;
+}
+
 // ---- Multiselect widget ----
 function buildMultiselect(containerEl, allValues, selectedSet, labelFn, onChange, opts = {}) {
   containerEl.innerHTML = '';
@@ -482,6 +496,7 @@ function renderTable(data) {
       }
     }
     table.style.opacity = '1';
+    updateMatrixLayout();
   });
 
   if (!table.dataset.colHoverBound) {
