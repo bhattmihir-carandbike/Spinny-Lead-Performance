@@ -5,14 +5,17 @@
   --color-border: #e5e7eb;
   --color-border-strong: #d1d5db;
 
-  /* ---- HMSI-inspired grid palette: hbg=group header bg, sbg=metric header bg,
-     stx=metric header text, acc=accent border, cellbg=data-cell tint ---- */
-  --meta-hbg: #3b0764;   --meta-sbg: #f5f3ff;   --meta-stx: #4c1d95;   --meta-acc: #7c3aed;   --meta-cellbg: #faf5ff;
-  --organic-hbg: #14532d; --organic-sbg: #f0fdf4; --organic-stx: #166534; --organic-acc: #16a34a; --organic-cellbg: #f7fdf9;
-  --crosssell-hbg: #1e3a5f; --crosssell-sbg: #eff6ff; --crosssell-stx: #1e3a8a; --crosssell-acc: #2563eb; --crosssell-cellbg: #f8fbff;
-  --notmapped-hbg: #4b5563; --notmapped-sbg: #f3f4f6; --notmapped-stx: #374151; --notmapped-acc: #9ca3af; --notmapped-cellbg: #fbfbfc;
-  --total-hbg: #374151;  --total-sbg: #e5e7eb;  --total-stx: #1f2937;  --total-acc: #374151;  --total-cellbg: #f3f4f6;
-  --month-bg: #1e293b;
+  /* ---- HMSI-inspired grid palette: hbg=group header bg (now vibrant pastel, black
+     text), acc=accent border, cellbg=data-cell tint. Row-3 metric headers use one
+     shared light-neutral fill (--row3-bg below), not a per-source color. ---- */
+  --meta-hbg: #d8b4fe;      --meta-acc: #9333ea;      --meta-cellbg: #faf5ff;
+  --organic-hbg: #7dd3fc;   --organic-acc: #0284c7;   --organic-cellbg: #f7fdf9;
+  --crosssell-hbg: #86efac; --crosssell-acc: #16a34a; --crosssell-cellbg: #f8fbff;
+  --notmapped-hbg: #f9a8d4; --notmapped-acc: #db2777; --notmapped-cellbg: #fbfbfc;
+  --total-hbg: #fde047;     --total-acc: #ca8a04;     --total-cellbg: #f3f4f6;
+  --month-bg: #93c5fd;
+  --row3-bg: #eef1f6;
+  --header-divider: #334155;
 
   --color-accent: #4f46e5;
   --color-accent-hover: #4338ca;
@@ -319,11 +322,11 @@ html, body {
   border-radius: 999px;
   font-weight: 600;
 }
-.chip-meta { background: var(--meta-sbg); color: var(--meta-stx); }
-.chip-organic { background: var(--organic-sbg); color: var(--organic-stx); }
-.chip-crosssell { background: var(--crosssell-sbg); color: var(--crosssell-stx); }
-.chip-notmapped { background: var(--notmapped-sbg); color: var(--notmapped-stx); }
-.chip-total { background: var(--total-sbg); color: var(--total-stx); }
+.chip-meta { background: var(--meta-hbg); color: #111827; }
+.chip-organic { background: var(--organic-hbg); color: #111827; }
+.chip-crosssell { background: var(--crosssell-hbg); color: #111827; }
+.chip-notmapped { background: var(--notmapped-hbg); color: #111827; }
+.chip-total { background: var(--total-hbg); color: #111827; }
 
 .table-scroll {
   overflow: auto;
@@ -346,73 +349,79 @@ table.matrix-table {
 }
 .matrix-table td { color: #111827; }
 
-/* ---- Header rows: sticky on the vertical axis ---- */
+/* ---- Header rows: sticky on the vertical axis only. ----
+   Group labels (Month/Source) are centred with ordinary flex layout on the TH itself —
+   no nested position:sticky inside a position:sticky table cell. That nested-sticky
+   trick (an inner span independently sticking to the left edge while its parent TH
+   stuck to the top) is what previously fought the centred-corner's own stacking
+   context and visually overlapped/merged with the City header while scrolling
+   horizontally. Removing it is the actual fix, not another z-index patch. */
 .matrix-table thead th {
   position: sticky;
   z-index: 5;
   font-weight: 700;
   cursor: default;
 }
-/* Month/Source group headers can span many columns (a month may be 45 columns wide).
-   The label is wrapped in an inner span that is ALSO sticky (on the left axis), so it
-   stays pinned near the City column for as long as any part of its span is on screen,
-   instead of disappearing off-screen while its column group scrolls by. This only works
-   if the group TH itself is left-aligned: centering it would put the label's static
-   (unstuck) position in the middle of a huge span, off-screen, defeating the pin.
-   HMSI's own matrix relies on the same left-anchored sticky-label technique. */
 .matrix-table thead th.th-row1,
 .matrix-table thead th.th-row2 {
-  text-align: left;
+  padding: 0;
 }
-.group-label-sticky {
-  position: sticky;
-  left: 150px;
-  display: inline-block;
+.group-label-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
   padding: 6px 10px;
+  box-sizing: border-box;
   cursor: pointer;
   user-select: none;
+  text-align: center;
 }
-.group-label-sticky:hover { opacity: 0.85; }
-.group-label-sticky:active { opacity: 0.65; }
+.group-label-center:hover { opacity: 0.85; }
+.group-label-center:active { opacity: 0.65; }
 
 .matrix-table thead th.th-row1 {
-  top: 0; z-index: 9 !important;
-  background: var(--month-bg); color: #fff;
+  top: 0; z-index: 15 !important;
+  background: var(--month-bg); color: #111827;
   font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
-  border-top: 2px solid rgba(255,255,255,.5);
-  border-left: 2px solid rgba(255,255,255,.35);
-  border-right: 2px solid rgba(255,255,255,.35);
-  padding: 0;
+  border-top: 2px solid rgba(255,255,255,.6);
+  border-left: 2px solid rgba(255,255,255,.5);
+  border-right: 2px solid rgba(255,255,255,.5);
 }
 .matrix-table thead th.th-row2 {
-  top: 29px; z-index: 8 !important;
-  color: #fff; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
-  border-top: 2px solid rgba(255,255,255,.45);
-  padding: 0;
+  top: 29px; z-index: 14 !important;
+  color: #111827; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  border-top: 2px solid rgba(255,255,255,.6);
 }
 .matrix-table thead th.th-row3 {
-  top: 58px; z-index: 7 !important;
+  top: 58px; z-index: 13 !important;
+  background: var(--row3-bg); color: #111827;
   font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em;
   font-family: var(--font-sans);
 }
 .matrix-table thead th.th-row3[data-sort-metric] { cursor: pointer; }
-.matrix-table thead th.th-row3[data-sort-metric]:hover { filter: brightness(0.94); }
+.matrix-table thead th.th-row3[data-sort-metric]:hover { filter: brightness(0.96); }
 .sortable-label { display: inline-flex; align-items: center; gap: 3px; justify-content: center; }
 .sort-arrow { font-size: 9px; }
 .th-row3.sort-active { box-shadow: inset 0 -2px 0 currentColor; }
 
-.th-city-corner {
+/* The corner cell sits at the sticky-top/sticky-left intersection and must stay above
+   every scrolling header and body cell, with its own fully opaque background so no
+   Month header can ever show through while it scrolls underneath. */
+.matrix-table thead th.th-city-corner {
   left: 0;
-  z-index: 12 !important;
+  top: 0;
+  z-index: 30 !important;
   text-align: left !important;
-  background: #f0f2f7;
-  color: #6b7280; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em;
+  background: #f0f2f7 !important;
+  color: #111827; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em;
 }
 td.city-cell, th.city-cell {
   position: sticky;
   left: 0;
   background: #f0f2f7;
-  z-index: 4;
+  z-index: 10;
   text-align: left;
   font-weight: 600;
   font-family: var(--font-sans);
@@ -439,12 +448,9 @@ tr.grand-total-row td.city-cell { background: #d0d3e0 !important; }
 .grp-notmapped { background: var(--notmapped-hbg) !important; }
 .grp-total { background: var(--total-hbg) !important; }
 
-/* ---- Metric header fills (row 3 = tinted per source, dark text) ---- */
-.sub-meta { background: var(--meta-sbg); color: var(--meta-stx); }
-.sub-organic { background: var(--organic-sbg); color: var(--organic-stx); }
-.sub-crosssell { background: var(--crosssell-sbg); color: var(--crosssell-stx); }
-.sub-notmapped { background: var(--notmapped-sbg); color: var(--notmapped-stx); }
-.sub-total { background: var(--total-sbg); color: var(--total-stx); }
+/* .sub-meta / .sub-organic / etc carry no fill of their own (row 3 uses one shared
+   neutral --row3-bg, set on .th-row3) — they exist only so .col-group-start.sub-X
+   below can colour that one column's left border per source. */
 
 /* ---- Data cell fills (light pastel tints; text is always black, set above) ---- */
 td.cell-meta { background: var(--meta-cellbg); }
@@ -457,7 +463,7 @@ td.cell-total { background: var(--total-cellbg); font-weight: 600; }
    per the mandatory black-font requirement; only the border/background set them apart. */
 
 /* ---- Group/column separators ---- */
-.col-month-start { border-left: 3px solid var(--month-bg) !important; }
+.col-month-start { border-left: 3px solid var(--header-divider) !important; }
 .col-group-start.sub-meta, .col-group-start.cell-meta { border-left: 2px solid var(--meta-acc) !important; }
 .col-group-start.sub-organic, .col-group-start.cell-organic { border-left: 2px solid var(--organic-acc) !important; }
 .col-group-start.sub-crosssell, .col-group-start.cell-crosssell { border-left: 2px solid var(--crosssell-acc) !important; }

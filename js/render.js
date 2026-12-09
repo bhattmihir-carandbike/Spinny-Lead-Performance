@@ -249,7 +249,7 @@ function renderTable(data) {
     th.className = 'th-row1';
     th.colSpan = count;
     const arrow = collapsedMonths.has(monthKey) ? '&#9656;' : '&#9662;';
-    th.innerHTML = `<span class="group-label-sticky" data-month="${monthKey}">${arrow} ${monthKeyToLabel(monthKey)}</span>`;
+    th.innerHTML = `<span class="group-label-center" data-month="${monthKey}">${arrow} ${monthKeyToLabel(monthKey)}</span>`;
     tr1.appendChild(th);
   }
   thead.appendChild(tr1);
@@ -261,7 +261,7 @@ function renderTable(data) {
       const th = document.createElement('th');
       th.className = 'th-row2 grp-total col-month-start';
       th.rowSpan = 2;
-      th.innerHTML = `<span class="group-label-sticky">Leads</span>`;
+      th.innerHTML = `<span class="group-label-center">Leads</span>`;
       tr2.appendChild(th);
       continue;
     }
@@ -273,7 +273,7 @@ function renderTable(data) {
       th.className = `th-row2 grp-${SOURCE_CSS_CLASS[source]}${sIdx === 0 ? ' col-month-start' : ''}`;
       th.colSpan = count;
       const arrow = condensed ? '&#9656;' : '&#9662;';
-      th.innerHTML = `<span class="group-label-sticky" data-source-toggle="${key}">${arrow} ${source}</span>`;
+      th.innerHTML = `<span class="group-label-center" data-source-toggle="${key}">${arrow} ${source}</span>`;
       tr2.appendChild(th);
     });
   }
