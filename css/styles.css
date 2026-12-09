@@ -5,25 +5,14 @@
   --color-border: #e5e7eb;
   --color-border-strong: #d1d5db;
 
-  --color-meta-bg: #f3e8ff;
-  --color-meta-bg-strong: #e9d5ff;
-  --color-meta-text: #6b21a8;
-
-  --color-organic-bg: #e0f2fe;
-  --color-organic-bg-strong: #bae6fd;
-  --color-organic-text: #075985;
-
-  --color-crosssell-bg: #dcfce7;
-  --color-crosssell-bg-strong: #bbf7d0;
-  --color-crosssell-text: #166534;
-
-  --color-notmapped-bg: #f3f4f6;
-  --color-notmapped-bg-strong: #e5e7eb;
-  --color-notmapped-text: #4b5563;
-
-  --color-total-bg: #fef3e2;
-  --color-total-bg-strong: #fde6c2;
-  --color-total-text: #92400e;
+  /* ---- HMSI-inspired grid palette: hbg=group header bg, sbg=metric header bg,
+     stx=metric header text, acc=accent border, cellbg=data-cell tint ---- */
+  --meta-hbg: #3b0764;   --meta-sbg: #f5f3ff;   --meta-stx: #4c1d95;   --meta-acc: #7c3aed;   --meta-cellbg: #faf5ff;
+  --organic-hbg: #14532d; --organic-sbg: #f0fdf4; --organic-stx: #166534; --organic-acc: #16a34a; --organic-cellbg: #f7fdf9;
+  --crosssell-hbg: #1e3a5f; --crosssell-sbg: #eff6ff; --crosssell-stx: #1e3a8a; --crosssell-acc: #2563eb; --crosssell-cellbg: #f8fbff;
+  --notmapped-hbg: #4b5563; --notmapped-sbg: #f3f4f6; --notmapped-stx: #374151; --notmapped-acc: #9ca3af; --notmapped-cellbg: #fbfbfc;
+  --total-hbg: #374151;  --total-sbg: #e5e7eb;  --total-stx: #1f2937;  --total-acc: #374151;  --total-cellbg: #f3f4f6;
+  --month-bg: #1e293b;
 
   --color-accent: #4f46e5;
   --color-accent-hover: #4338ca;
@@ -330,96 +319,151 @@ html, body {
   border-radius: 999px;
   font-weight: 600;
 }
-.chip-meta { background: var(--color-meta-bg); color: var(--color-meta-text); }
-.chip-organic { background: var(--color-organic-bg); color: var(--color-organic-text); }
-.chip-crosssell { background: var(--color-crosssell-bg); color: var(--color-crosssell-text); }
-.chip-notmapped { background: var(--color-notmapped-bg); color: var(--color-notmapped-text); }
-.chip-total { background: var(--color-total-bg); color: var(--color-total-text); }
+.chip-meta { background: var(--meta-sbg); color: var(--meta-stx); }
+.chip-organic { background: var(--organic-sbg); color: var(--organic-stx); }
+.chip-crosssell { background: var(--crosssell-sbg); color: var(--crosssell-stx); }
+.chip-notmapped { background: var(--notmapped-sbg); color: var(--notmapped-stx); }
+.chip-total { background: var(--total-sbg); color: var(--total-stx); }
 
 .table-scroll {
   overflow: auto;
   max-height: 70vh;
-  border: 1px solid var(--color-border);
+  border: 1px solid #e4e6ef;
   border-radius: 10px;
 }
 table.matrix-table {
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 12px;
+  font-size: 12.5px;
+  font-family: 'DM Mono', 'SFMono-Regular', Consolas, monospace;
   white-space: nowrap;
 }
 .matrix-table th, .matrix-table td {
   padding: 6px 10px;
-  border-bottom: 1px solid var(--color-border);
-  border-right: 1px solid #f0f1f3;
+  border: 1px solid #e4e6ef;
+  text-align: center;
+  vertical-align: middle;
 }
-.matrix-table td { text-align: right; }
+.matrix-table td { color: #111827; }
+
+/* ---- Header rows: sticky on the vertical axis ---- */
 .matrix-table thead th {
   position: sticky;
-  background: #fff;
   z-index: 5;
-  font-weight: 600;
-  text-align: center;
+  font-weight: 700;
   cursor: default;
 }
 /* Month/Source group headers can span many columns (a month may be 45 columns wide).
    The label is wrapped in an inner span that is ALSO sticky (on the left axis), so it
    stays pinned near the City column for as long as any part of its span is on screen,
-   instead of disappearing off-screen while its column group scrolls by. */
+   instead of disappearing off-screen while its column group scrolls by. This only works
+   if the group TH itself is left-aligned: centering it would put the label's static
+   (unstuck) position in the middle of a huge span, off-screen, defeating the pin.
+   HMSI's own matrix relies on the same left-anchored sticky-label technique. */
 .matrix-table thead th.th-row1,
 .matrix-table thead th.th-row2 {
   text-align: left;
-  padding: 0;
 }
 .group-label-sticky {
   position: sticky;
   left: 150px;
   display: inline-block;
   padding: 6px 10px;
+  cursor: pointer;
+  user-select: none;
 }
-.matrix-table thead th.th-row1 { top: 0; z-index: 9 !important; }
-.matrix-table thead th.th-row2 { top: 29px; z-index: 8 !important; }
-.matrix-table thead th.th-row3 { top: 58px; z-index: 7 !important; font-weight: 500; color: var(--color-text-muted); }
+.group-label-sticky:hover { opacity: 0.85; }
+.group-label-sticky:active { opacity: 0.65; }
+
+.matrix-table thead th.th-row1 {
+  top: 0; z-index: 9 !important;
+  background: var(--month-bg); color: #fff;
+  font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+  border-top: 2px solid rgba(255,255,255,.5);
+  border-left: 2px solid rgba(255,255,255,.35);
+  border-right: 2px solid rgba(255,255,255,.35);
+  padding: 0;
+}
+.matrix-table thead th.th-row2 {
+  top: 29px; z-index: 8 !important;
+  color: #fff; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  border-top: 2px solid rgba(255,255,255,.45);
+  padding: 0;
+}
+.matrix-table thead th.th-row3 {
+  top: 58px; z-index: 7 !important;
+  font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em;
+  font-family: var(--font-sans);
+}
+.matrix-table thead th.th-row3[data-sort-metric] { cursor: pointer; }
+.matrix-table thead th.th-row3[data-sort-metric]:hover { filter: brightness(0.94); }
+.sortable-label { display: inline-flex; align-items: center; gap: 3px; justify-content: center; }
+.sort-arrow { font-size: 9px; }
+.th-row3.sort-active { box-shadow: inset 0 -2px 0 currentColor; }
 
 .th-city-corner {
   left: 0;
   z-index: 12 !important;
   text-align: left !important;
-  background: #fff;
+  background: #f0f2f7;
+  color: #6b7280; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em;
 }
 td.city-cell, th.city-cell {
   position: sticky;
   left: 0;
-  background: #fff;
+  background: #f0f2f7;
   z-index: 4;
   text-align: left;
   font-weight: 600;
-  border-right: 1px solid var(--color-border-strong);
+  font-family: var(--font-sans);
+  min-width: 140px;
+  border-right: 2px solid #d0d3e0;
 }
-tr:nth-child(even) td.city-cell { background: #fafbfc; }
 
-tr:nth-child(even) td { background: #fafbfc; }
-tr:nth-child(even) td.city-cell { background: #f7f8fa; }
+/* ---- Row hover (uniform tint across the row, like HMSI) ---- */
+.matrix-table tbody tr:hover td { background: #eef2ff; }
+.matrix-table tbody tr:hover td.city-cell { background: #e0e5f0; }
+
+/* ---- Grand total row ---- */
 tr.grand-total-row td {
-  background: #fff7ed !important;
+  background: #e8eaf0 !important;
   font-weight: 700;
-  border-top: 2px solid var(--color-border-strong);
+  border-top: 2px solid #d0d3e0;
 }
+tr.grand-total-row td.city-cell { background: #d0d3e0 !important; }
 
-.grp-meta { background: var(--color-meta-bg) !important; color: var(--color-meta-text); }
-.grp-organic { background: var(--color-organic-bg) !important; color: var(--color-organic-text); }
-.grp-crosssell { background: var(--color-crosssell-bg) !important; color: var(--color-crosssell-text); }
-.grp-notmapped { background: var(--color-notmapped-bg) !important; color: var(--color-notmapped-text); }
-.grp-total { background: var(--color-total-bg) !important; color: var(--color-total-text); }
+/* ---- Group header fills (row 2 = Source/Total group) ---- */
+.grp-meta { background: var(--meta-hbg) !important; }
+.grp-organic { background: var(--organic-hbg) !important; }
+.grp-crosssell { background: var(--crosssell-hbg) !important; }
+.grp-notmapped { background: var(--notmapped-hbg) !important; }
+.grp-total { background: var(--total-hbg) !important; }
 
-td.cell-meta { background: #fdfbff; }
-td.cell-organic { background: #fbfdff; }
-td.cell-crosssell { background: #fbfefc; }
-td.cell-notmapped { background: #fbfbfc; }
-td.cell-total { background: #fffaf3; font-weight: 600; }
+/* ---- Metric header fills (row 3 = tinted per source, dark text) ---- */
+.sub-meta { background: var(--meta-sbg); color: var(--meta-stx); }
+.sub-organic { background: var(--organic-sbg); color: var(--organic-stx); }
+.sub-crosssell { background: var(--crosssell-sbg); color: var(--crosssell-stx); }
+.sub-notmapped { background: var(--notmapped-sbg); color: var(--notmapped-stx); }
+.sub-total { background: var(--total-sbg); color: var(--total-stx); }
 
-.metric-pct { color: #374151; }
-.metric-dash { color: #c4c8cf; }
+/* ---- Data cell fills (light pastel tints; text is always black, set above) ---- */
+td.cell-meta { background: var(--meta-cellbg); }
+td.cell-organic { background: var(--organic-cellbg); }
+td.cell-crosssell { background: var(--crosssell-cellbg); }
+td.cell-notmapped { background: var(--notmapped-cellbg); }
+td.cell-total { background: var(--total-cellbg); font-weight: 600; }
+
+/* Dashes ('-' for undefined ratios) stay black like every other value in the grid,
+   per the mandatory black-font requirement; only the border/background set them apart. */
+
+/* ---- Group/column separators ---- */
+.col-month-start { border-left: 3px solid var(--month-bg) !important; }
+.col-group-start.sub-meta, .col-group-start.cell-meta { border-left: 2px solid var(--meta-acc) !important; }
+.col-group-start.sub-organic, .col-group-start.cell-organic { border-left: 2px solid var(--organic-acc) !important; }
+.col-group-start.sub-crosssell, .col-group-start.cell-crosssell { border-left: 2px solid var(--crosssell-acc) !important; }
+.col-group-start.sub-notmapped, .col-group-start.cell-notmapped { border-left: 2px solid var(--notmapped-acc) !important; }
+.col-group-start.sub-total, .col-group-start.cell-total { border-left: 2px solid var(--total-acc) !important; }
+.col-group-end { border-right: 2px solid rgba(17,24,39,.12) !important; }
 
 .collapse-toggle {
   cursor: pointer;

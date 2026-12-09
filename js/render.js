@@ -7,6 +7,9 @@ const filterState = {
 };
 const collapsedMonths = new Set();
 const condensedSourceCols = new Set(); // keys "monthKey|source"
+// Sort state: which single metric column (identified by monthKey+source+metricKey) the
+// City rows are currently ordered by. direction cycles null -> 'desc' -> 'asc' -> null.
+const sortState = { monthKey: null, source: null, metricKey: null, direction: null };
 
 function effectiveSet(selected, universe) {
   return selected.size === 0 ? new Set(universe) : selected;
@@ -170,6 +173,23 @@ function metricValue(metricKey, counts, totalLeadsForContribution) {
   }
 }
 
+// Raw numeric value for the same metric, used only for sorting (never shown).
+// Blank/zero-denominator cases are treated as 0 so sort order stays well-defined.
+function metricRawValue(metricKey, counts, totalLeadsForContribution) {
+  switch (metricKey) {
+    case 'leads': return counts.leads || 0;
+    case 'visit': return counts.visit || 0;
+    case 'lost': return counts.lost || 0;
+    case 'retailed': return counts.retailed || 0;
+    case 'leadToVisit': return counts.leads > 0 ? (counts.visit / counts.leads) * 100 : 0;
+    case 'leadToRetail': return counts.leads > 0 ? (counts.retailed / counts.leads) * 100 : 0;
+    case 'visitToRetail': return counts.visit > 0 ? (counts.retailed / counts.visit) * 100 : 0;
+    case 'leadToLost': return counts.leads > 0 ? (counts.lost / counts.leads) * 100 : 0;
+    case 'contribution': return totalLeadsForContribution > 0 ? (counts.leads / totalLeadsForContribution) * 100 : 0;
+    default: return 0;
+  }
+}
+
 // ---- Table rendering ----
 function renderTable(data) {
   const table = document.getElementById('matrixTable');
@@ -192,20 +212,25 @@ function renderTable(data) {
     return;
   }
 
-  // Build column plan: list of {monthKey, source, metricKey}
+  // Build column plan: list of {monthKey, source, metricKey, isFirstInMonth, isFirstInGroup, isLastInGroup}
   const columnPlan = [];
   for (const monthKey of activeMonths) {
     if (collapsedMonths.has(monthKey)) {
-      columnPlan.push({ monthKey, source: 'Total', metricKey: 'leads', collapsedMonth: true });
+      columnPlan.push({ monthKey, source: 'Total', metricKey: 'leads', collapsedMonth: true, isFirstInMonth: true, isFirstInGroup: true, isLastInGroup: true });
       continue;
     }
-    for (const source of [...activeSources, 'Total']) {
+    [...activeSources, 'Total'].forEach((source, sIdx) => {
       const condensed = condensedSourceCols.has(`${monthKey}|${source}`);
       const metrics = condensed ? METRICS.filter(m => METRICS_CONDENSED_KEYS.has(m.key)) : METRICS;
-      for (const m of metrics) {
-        columnPlan.push({ monthKey, source, metricKey: m.key, condensed });
-      }
-    }
+      metrics.forEach((m, mIdx) => {
+        columnPlan.push({
+          monthKey, source, metricKey: m.key, condensed,
+          isFirstInMonth: sIdx === 0 && mIdx === 0,
+          isFirstInGroup: mIdx === 0,
+          isLastInGroup: mIdx === metrics.length - 1,
+        });
+      });
+    });
   }
 
   const thead = document.createElement('thead');
@@ -219,16 +244,12 @@ function renderTable(data) {
   tr1.appendChild(cornerTh);
 
   for (const monthKey of activeMonths) {
-    const span = collapsedMonths.has(monthKey)
-      ? 1
-      : (activeSources.length + 1) * (columnPlan.find(c => c.monthKey === monthKey) ? 1 : 1);
-    // recompute span properly by counting plan entries for this month
     const count = columnPlan.filter(c => c.monthKey === monthKey).length;
     const th = document.createElement('th');
     th.className = 'th-row1';
     th.colSpan = count;
-    const toggle = collapsedMonths.has(monthKey) ? '+' : '−';
-    th.innerHTML = `<span class="group-label-sticky">${monthKeyToLabel(monthKey)} <span class="collapse-toggle" data-month="${monthKey}">[${toggle}]</span></span>`;
+    const arrow = collapsedMonths.has(monthKey) ? '&#9656;' : '&#9662;';
+    th.innerHTML = `<span class="group-label-sticky" data-month="${monthKey}">${arrow} ${monthKeyToLabel(monthKey)}</span>`;
     tr1.appendChild(th);
   }
   thead.appendChild(tr1);
@@ -238,50 +259,80 @@ function renderTable(data) {
   for (const monthKey of activeMonths) {
     if (collapsedMonths.has(monthKey)) {
       const th = document.createElement('th');
-      th.className = 'th-row2';
+      th.className = 'th-row2 grp-total col-month-start';
       th.rowSpan = 2;
-      th.textContent = 'Leads';
+      th.innerHTML = `<span class="group-label-sticky">Leads</span>`;
       tr2.appendChild(th);
       continue;
     }
-    for (const source of [...activeSources, 'Total']) {
+    [...activeSources, 'Total'].forEach((source, sIdx) => {
       const key = `${monthKey}|${source}`;
       const condensed = condensedSourceCols.has(key);
       const count = condensed ? METRICS.filter(m => METRICS_CONDENSED_KEYS.has(m.key)).length : METRICS.length;
       const th = document.createElement('th');
-      th.className = `th-row2 grp-${SOURCE_CSS_CLASS[source]}`;
+      th.className = `th-row2 grp-${SOURCE_CSS_CLASS[source]}${sIdx === 0 ? ' col-month-start' : ''}`;
       th.colSpan = count;
-      const toggle = condensed ? '+' : '−';
-      th.innerHTML = `<span class="group-label-sticky">${source} <span class="collapse-toggle" data-source-toggle="${key}">[${toggle}]</span></span>`;
+      const arrow = condensed ? '&#9656;' : '&#9662;';
+      th.innerHTML = `<span class="group-label-sticky" data-source-toggle="${key}">${arrow} ${source}</span>`;
       tr2.appendChild(th);
-    }
+    });
   }
   thead.appendChild(tr2);
 
-  // Row 3: metric labels (skip for collapsed months -- already rowSpan=2 above)
+  // Row 3: metric labels, clickable for sorting (skip for collapsed months -- already rowSpan=2 above)
   const tr3 = document.createElement('tr');
   for (const monthKey of activeMonths) {
     if (collapsedMonths.has(monthKey)) continue;
-    for (const source of [...activeSources, 'Total']) {
+    [...activeSources, 'Total'].forEach((source, sIdx) => {
       const key = `${monthKey}|${source}`;
       const condensed = condensedSourceCols.has(key);
       const metrics = condensed ? METRICS.filter(m => METRICS_CONDENSED_KEYS.has(m.key)) : METRICS;
-      for (const m of metrics) {
+      metrics.forEach((m, mIdx) => {
         const th = document.createElement('th');
-        th.className = 'th-row3';
-        th.textContent = m.label;
+        const classes = ['th-row3', `sub-${SOURCE_CSS_CLASS[source]}`];
+        if (sIdx === 0 && mIdx === 0) classes.push('col-month-start');
+        if (mIdx === 0) classes.push('col-group-start');
+        if (mIdx === metrics.length - 1) classes.push('col-group-end');
+        const isActive = sortState.direction && sortState.monthKey === monthKey && sortState.source === source && sortState.metricKey === m.key;
+        if (isActive) classes.push('sort-active');
+        th.className = classes.join(' ');
+        th.dataset.sortMonth = monthKey;
+        th.dataset.sortSource = source;
+        th.dataset.sortMetric = m.key;
+        const arrow = isActive ? `<span class="sort-arrow">${sortState.direction === 'desc' ? '&#9660;' : '&#9650;'}</span>` : '';
+        th.innerHTML = `<span class="sortable-label">${m.label}${arrow}</span>`;
         tr3.appendChild(th);
-      }
-    }
+      });
+    });
   }
   thead.appendChild(tr3);
   table.appendChild(thead);
+
+  // Determine row order: default alphabetical, or sorted by the active metric column.
+  let orderedCities = activeCities;
+  if (sortState.direction && activeMonths.includes(sortState.monthKey)) {
+    const sourceStillActive = sortState.source === 'Total' || activeSources.includes(sortState.source);
+    if (sourceStillActive) {
+      const srcList = sortState.source === 'Total' ? activeSources : [sortState.source];
+      const valueFor = (city) => {
+        const counts = sumCountsForSources(data.grid, city, sortState.monthKey, srcList, activeStatuses);
+        const baseLeads = sortState.source === 'Total'
+          ? counts.leads
+          : sumCountsForSources(data.grid, city, sortState.monthKey, activeSources, activeStatuses).leads;
+        return metricRawValue(sortState.metricKey, counts, baseLeads);
+      };
+      orderedCities = [...activeCities].sort((a, b) => {
+        const va = valueFor(a), vb = valueFor(b);
+        return sortState.direction === 'desc' ? vb - va : va - vb;
+      });
+    }
+  }
 
   // Body
   const tbody = document.createElement('tbody');
   const grandTotals = {}; // key "monthKey|source" -> counts accumulated across visible cities
 
-  for (const city of activeCities) {
+  for (const city of orderedCities) {
     const tr = document.createElement('tr');
     const cityTd = document.createElement('td');
     cityTd.className = 'city-cell';
@@ -299,13 +350,13 @@ function renderTable(data) {
 
       if (collapsedMonths.has(monthKey)) {
         const td = document.createElement('td');
-        td.className = 'cell-total';
+        td.className = 'cell-total col-month-start';
         td.textContent = formatCount(totalCounts.leads);
         tr.appendChild(td);
         continue;
       }
 
-      for (const source of [...activeSources, 'Total']) {
+      [...activeSources, 'Total'].forEach((source, sIdx) => {
         const counts = source === 'Total'
           ? totalCounts
           : sumCountsForSources(data.grid, city, monthKey, [source], activeStatuses);
@@ -321,16 +372,17 @@ function renderTable(data) {
 
         const condensed = condensedSourceCols.has(`${monthKey}|${source}`);
         const metrics = condensed ? METRICS.filter(m => METRICS_CONDENSED_KEYS.has(m.key)) : METRICS;
-        for (const m of metrics) {
+        metrics.forEach((m, mIdx) => {
           const td = document.createElement('td');
-          td.className = `cell-${SOURCE_CSS_CLASS[source]}`;
-          const val = metricValue(m.key, counts, totalCounts.leads);
-          td.textContent = val;
-          if (val === '-') td.classList.add('metric-dash');
-          else if (m.type === 'pct') td.classList.add('metric-pct');
+          const classes = [`cell-${SOURCE_CSS_CLASS[source]}`];
+          if (sIdx === 0 && mIdx === 0) classes.push('col-month-start');
+          if (mIdx === 0) classes.push('col-group-start');
+          if (mIdx === metrics.length - 1) classes.push('col-group-end');
+          td.textContent = metricValue(m.key, counts, totalCounts.leads);
+          td.className = classes.join(' ');
           tr.appendChild(td);
-        }
-      }
+        });
+      });
     }
     tbody.appendChild(tr);
   }
@@ -341,27 +393,32 @@ function renderTable(data) {
   trGrand.className = 'grand-total-row';
   const grandCityTd = document.createElement('td');
   grandCityTd.className = 'city-cell';
-  grandCityTd.textContent = `Grand Total (${activeCities.length} cities)`;
+  grandCityTd.textContent = `Grand Total (${orderedCities.length} cities)`;
   trGrand.appendChild(grandCityTd);
 
   for (const monthKey of activeMonths) {
     const totalCounts = grandTotals[`${monthKey}|Total`] || { leads: 0, visit: 0, lost: 0, retailed: 0 };
     if (collapsedMonths.has(monthKey)) {
       const td = document.createElement('td');
+      td.className = 'col-month-start';
       td.textContent = formatCount(totalCounts.leads);
       trGrand.appendChild(td);
       continue;
     }
-    for (const source of [...activeSources, 'Total']) {
+    [...activeSources, 'Total'].forEach((source, sIdx) => {
       const counts = source === 'Total' ? totalCounts : (grandTotals[`${monthKey}|${source}`] || { leads: 0, visit: 0, lost: 0, retailed: 0 });
       const condensed = condensedSourceCols.has(`${monthKey}|${source}`);
       const metrics = condensed ? METRICS.filter(m => METRICS_CONDENSED_KEYS.has(m.key)) : METRICS;
-      for (const m of metrics) {
+      metrics.forEach((m, mIdx) => {
         const td = document.createElement('td');
+        const classes = [];
+        if (sIdx === 0 && mIdx === 0) classes.push('col-month-start');
+        if (mIdx === metrics.length - 1) classes.push('col-group-end');
+        td.className = classes.join(' ');
         td.textContent = metricValue(m.key, counts, totalCounts.leads);
         trGrand.appendChild(td);
-      }
-    }
+      });
+    });
   }
   tbody.appendChild(trGrand);
 
@@ -379,6 +436,24 @@ function renderTable(data) {
       e.stopPropagation();
       const key = el.getAttribute('data-source-toggle');
       if (condensedSourceCols.has(key)) condensedSourceCols.delete(key); else condensedSourceCols.add(key);
+      renderTable(data);
+    });
+  });
+  // Wire up metric-header sorting: 1st click desc, 2nd click asc, 3rd click back to default.
+  table.querySelectorAll('[data-sort-metric]').forEach(el => {
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const monthKey = el.getAttribute('data-sort-month');
+      const source = el.getAttribute('data-sort-source');
+      const metricKey = el.getAttribute('data-sort-metric');
+      const sameColumn = sortState.monthKey === monthKey && sortState.source === source && sortState.metricKey === metricKey;
+      if (sameColumn && sortState.direction === 'desc') {
+        sortState.direction = 'asc';
+      } else if (sameColumn && sortState.direction === 'asc') {
+        sortState.monthKey = null; sortState.source = null; sortState.metricKey = null; sortState.direction = null;
+      } else {
+        sortState.monthKey = monthKey; sortState.source = source; sortState.metricKey = metricKey; sortState.direction = 'desc';
+      }
       renderTable(data);
     });
   });
