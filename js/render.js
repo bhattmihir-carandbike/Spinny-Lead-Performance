@@ -668,23 +668,30 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-// ---- KPI cards: every figure is derived from the same live grid/dq counters the rest
-// of the dashboard uses -- nothing here is a hard-coded or illustrative value. ----
+// ---- KPI cards: driven by the same filterState and sumCountsForSources aggregator as
+// the matrix below, so the headline numbers always match what the filtered table shows
+// (and move with the Month/City/Source/Status filters) instead of being a separate,
+// always-global computation. ----
 function renderKpiCards(data) {
-  const dq = data.dq;
-  const totalLeads = dq.externalTotalRows - dq.invalidDates;
+  const activeMonths = [...effectiveSet(filterState.months, data.months)];
+  const activeCities = [...effectiveSet(filterState.cities, data.cities)];
+  const activeSources = SOURCES.filter(s => effectiveSet(filterState.sources, SOURCES).has(s));
+  const activeStatuses = [...effectiveSet(filterState.statuses, STATUS_BUCKETS)];
+  const matchedSources = activeSources.filter(s => s !== 'Not Mapped');
+  const notMappedSources = activeSources.filter(s => s === 'Not Mapped');
 
-  let visit = 0, lost = 0, retailed = 0;
-  for (const city of data.cities) {
-    for (const monthKey of data.months) {
-      const c = sumCountsForSources(data.grid, city, monthKey, SOURCES, STATUS_BUCKETS);
-      visit += c.visit;
-      lost += c.lost;
-      retailed += c.retailed;
+  let totalLeads = 0, visit = 0, lost = 0, retailed = 0, matched = 0, notMapped = 0;
+  for (const city of activeCities) {
+    for (const monthKey of activeMonths) {
+      const all = sumCountsForSources(data.grid, city, monthKey, activeSources, activeStatuses);
+      totalLeads += all.leads;
+      visit += all.visit;
+      lost += all.lost;
+      retailed += all.retailed;
+      matched += sumCountsForSources(data.grid, city, monthKey, matchedSources, activeStatuses).leads;
+      notMapped += sumCountsForSources(data.grid, city, monthKey, notMappedSources, activeStatuses).leads;
     }
   }
-  const matched = dq.mapped;
-  const notMappedTotal = dq.ownershipBlank + dq.unmatchedNonBlank + dq.unexpectedSourceCount + dq.conflictingSourceIds;
 
   const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
   set('kpiTotalLeads', formatCount(totalLeads));
@@ -696,8 +703,8 @@ function renderKpiCards(data) {
   set('kpiRetailedSub', `L2R: ${formatPct(retailed, totalLeads)}`);
   set('kpiMatched', formatCount(matched));
   set('kpiMatchedSub', `Mapping: ${formatPct(matched, totalLeads)}`);
-  set('kpiNotMapped', formatCount(notMappedTotal));
-  set('kpiNotMappedSub', formatPct(notMappedTotal, totalLeads));
+  set('kpiNotMapped', formatCount(notMapped));
+  set('kpiNotMappedSub', formatPct(notMapped, totalLeads));
 }
 
 // ---- Expand All / Collapse All: operate on the same collapsedMonths /
