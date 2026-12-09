@@ -43,10 +43,12 @@ function deserializeFromCache(json) {
 async function refresh(isInitial) {
   const overlay = document.getElementById('loadingOverlay');
   const refreshBtn = document.getElementById('refreshBtn');
+  const refreshIcon = refreshBtn.querySelector('.btn-icon');
   clearError();
   setStatus('loading', isInitial ? 'Loading…' : 'Refreshing…');
   overlay.classList.remove('hidden');
   refreshBtn.disabled = true;
+  refreshIcon.classList.add('spinning');
 
   try {
     const data = await loadAndProcessData();
@@ -83,6 +85,7 @@ async function refresh(isInitial) {
   } finally {
     overlay.classList.add('hidden');
     refreshBtn.disabled = false;
+    refreshIcon.classList.remove('spinning');
   }
 }
 

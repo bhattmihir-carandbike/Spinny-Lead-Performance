@@ -39,9 +39,11 @@ function buildMultiselect(containerEl, allValues, selectedSet, labelFn, onChange
 
   function updateSummary() {
     const n = selectedSet.size;
-    summary.innerHTML = (n === 0 || n === allValues.length)
-      ? `<span>All (${allValues.length})</span><span>&#9662;</span>`
-      : `<span>${n} selected</span><span>&#9662;</span>`;
+    const isFiltered = n > 0 && n !== allValues.length;
+    summary.classList.toggle('ms-active', isFiltered);
+    summary.innerHTML = isFiltered
+      ? `<span>${n} selected</span><span>&#9662;</span>`
+      : `<span>All (${allValues.length})</span><span>&#9662;</span>`;
   }
 
   function renderOptions(filterText) {
@@ -193,6 +195,7 @@ function metricRawValue(metricKey, counts, totalLeadsForContribution) {
 // ---- Table rendering ----
 function renderTable(data) {
   const table = document.getElementById('matrixTable');
+  table.style.opacity = '0';
   table.innerHTML = '';
 
   const activeMonths = [...effectiveSet(filterState.months, data.months)]
@@ -299,6 +302,8 @@ function renderTable(data) {
         th.dataset.sortMonth = monthKey;
         th.dataset.sortSource = source;
         th.dataset.sortMetric = m.key;
+        th.dataset.colKey = `${monthKey}|${source}|${m.key}`;
+        th.title = m.full || m.label;
         const arrow = isActive ? `<span class="sort-arrow">${sortState.direction === 'desc' ? '&#9660;' : '&#9650;'}</span>` : '';
         th.innerHTML = `<span class="sortable-label">${m.label}${arrow}</span>`;
         tr3.appendChild(th);
@@ -378,8 +383,12 @@ function renderTable(data) {
           if (sIdx === 0 && mIdx === 0) classes.push('col-month-start');
           if (mIdx === 0) classes.push('col-group-start');
           if (mIdx === metrics.length - 1) classes.push('col-group-end');
+          const isSortCol = sortState.direction && sortState.monthKey === monthKey
+            && sortState.source === source && sortState.metricKey === m.key;
+          if (isSortCol) classes.push('col-sort-active');
           td.textContent = metricValue(m.key, counts, totalCounts.leads);
           td.className = classes.join(' ');
+          td.dataset.colKey = `${monthKey}|${source}|${m.key}`;
           tr.appendChild(td);
         });
       });
@@ -469,7 +478,24 @@ function renderTable(data) {
         [...row3.cells].forEach(c => { c.style.top = (h1 + h2) + 'px'; });
       }
     }
+    table.style.opacity = '1';
   });
+
+  if (!table.dataset.colHoverBound) {
+    table.dataset.colHoverBound = '1';
+    table.addEventListener('mouseover', (e) => {
+      const cell = e.target.closest('[data-col-key]');
+      if (!cell) return;
+      table.querySelectorAll(`[data-col-key="${CSS.escape(cell.dataset.colKey)}"]`)
+        .forEach(el => el.classList.add('col-hover'));
+    });
+    table.addEventListener('mouseout', (e) => {
+      const cell = e.target.closest('[data-col-key]');
+      if (!cell) return;
+      table.querySelectorAll(`[data-col-key="${CSS.escape(cell.dataset.colKey)}"]`)
+        .forEach(el => el.classList.remove('col-hover'));
+    });
+  }
 }
 
 // ---- Data quality panel ----
@@ -479,20 +505,26 @@ function renderDataQuality(data) {
   body.innerHTML = '';
 
   const totalExternal = dq.externalTotalRows;
-  const uniqueOwnership = dq.mapped + dq.unmatchedNonBlank; // non-blank unique-ish count context
   const matched = dq.mapped;
-  const unmatched = dq.unmatchedNonBlank + dq.ownershipBlank;
+
+  // "Not Mapped" is every row resolveSource() could not place into Meta/Organic/Cross Sell,
+  // for exactly one of four mutually-exclusive reasons. These four always sum to the full
+  // Not Mapped total -- there is no fifth path to "Not Mapped" in the pipeline.
+  const reasonMissingOwnership = dq.ownershipBlank;
+  const reasonMissingInternalRecord = dq.unmatchedNonBlank;
+  const reasonSourceUnavailable = dq.unexpectedSourceCount;
+  const reasonMappingConflict = dq.conflictingSourceIds;
+  const notMappedTotal = reasonMissingOwnership + reasonMissingInternalRecord
+    + reasonSourceUnavailable + reasonMappingConflict;
 
   const cards = [
     { label: 'Total External records', value: totalExternal },
     { label: 'External records with non-blank Ownership', value: totalExternal - dq.ownershipBlank },
     { label: 'Successfully mapped leads (Meta/Organic/Cross Sell)', value: matched, cls: 'good' },
-    { label: 'Not Mapped leads (blank or unmatched Ownership)', value: unmatched, cls: unmatched > 0 ? 'warn' : '' },
+    { label: 'Not Mapped leads (all reasons combined)', value: notMappedTotal, cls: notMappedTotal > 0 ? 'warn' : '' },
     { label: 'Duplicate Internal External Lead IDs', value: dq.internal.duplicateExternalLeadIds, cls: dq.internal.duplicateExternalLeadIds > 0 ? 'bad' : 'good' },
     { label: 'Ownership values matching >1 Internal row', value: dq.duplicateOwnershipMatches, cls: dq.duplicateOwnershipMatches > 0 ? 'bad' : 'good' },
     { label: 'Leads with blank Current_Status', value: dq.blankStatus },
-    { label: 'Unrecognised Internal Source values', value: dq.unexpectedSourceCount, cls: dq.unexpectedSourceCount > 0 ? 'bad' : 'good' },
-    { label: 'Leads with conflicting Source mapping (same ID, multiple sources)', value: dq.conflictingSourceIds, cls: dq.conflictingSourceIds > 0 ? 'bad' : 'good' },
     { label: 'External rows with duplicate "id"', value: dq.duplicateExternalIds, cls: dq.duplicateExternalIds > 0 ? 'bad' : 'good' },
     { label: 'Rows with invalid/unparseable Lead_date (excluded from matrix)', value: dq.invalidDates, cls: dq.invalidDates > 0 ? 'warn' : 'good' },
     { label: 'Rows with blank city (bucketed as "Unknown")', value: dq.blankCity },
@@ -508,6 +540,31 @@ function renderDataQuality(data) {
   });
   body.appendChild(grid);
 
+  // ---- Not Mapped reason breakdown (data-quality detail only -- the main grid still shows
+  // a single "Not Mapped" source, unchanged) ----
+  const reasonSection = document.createElement('div');
+  reasonSection.className = 'dq-reasons';
+  const reasonHeading = document.createElement('div');
+  reasonHeading.className = 'dq-subheading';
+  reasonHeading.textContent = 'Why leads are Not Mapped';
+  reasonSection.appendChild(reasonHeading);
+  const reasons = [
+    { label: 'Missing Ownership', detail: 'External Ownership is blank', value: reasonMissingOwnership },
+    { label: 'Missing Internal Record', detail: 'Ownership exists but no matching Internal External Lead ID', value: reasonMissingInternalRecord },
+    { label: 'Source Unavailable', detail: 'Matching Internal record exists but Source is blank or unrecognised', value: reasonSourceUnavailable },
+    { label: 'Mapping Conflict', detail: 'Same Ownership resolves to more than one conflicting Source', value: reasonMappingConflict },
+  ];
+  reasons.forEach(r => {
+    const pct = notMappedTotal > 0 ? ((r.value / notMappedTotal) * 100).toFixed(1) : '0.0';
+    const row = document.createElement('div');
+    row.className = 'dq-reason-row';
+    row.innerHTML = `<span class="dq-reason-label">${r.label}</span>` +
+      `<span class="dq-reason-detail">${r.detail}</span>` +
+      `<span class="dq-reason-value">${formatCount(r.value)} <span class="dq-reason-pct">(${pct}%)</span></span>`;
+    reasonSection.appendChild(row);
+  });
+  body.appendChild(reasonSection);
+
   if (dq.unexpectedSourceValues.length) {
     const note = document.createElement('div');
     note.className = 'dq-recon-row';
@@ -515,12 +572,57 @@ function renderDataQuality(data) {
     body.appendChild(note);
   }
 
+  // ---- Historical source-data limitation (computed from the live grid, not hard-coded
+  // dates, so this stays accurate as more months are added) ----
+  const monthNotMappedPct = {};
+  for (const monthKey of data.months) {
+    let total = 0, nm = 0;
+    for (const city of data.cities) {
+      total += sumCountsForSources(data.grid, city, monthKey, SOURCES, STATUS_BUCKETS).leads;
+      nm += sumCountsForSources(data.grid, city, monthKey, ['Not Mapped'], STATUS_BUCKETS).leads;
+    }
+    monthNotMappedPct[monthKey] = total > 0 ? (nm / total) * 100 : 0;
+  }
+  const heavilyAffected = data.months
+    .filter(m => monthNotMappedPct[m] >= 90)
+    .sort()
+    .map(m => `${monthKeyToLabel(m)} (${monthNotMappedPct[m].toFixed(1)}% Not Mapped)`);
+  if (heavilyAffected.length) {
+    const histNote = document.createElement('div');
+    histNote.className = 'dq-hist-note';
+    histNote.innerHTML = `<strong>Historical source-data limitation:</strong> the Internal tab currently only ` +
+      `covers a recent window of records, so leads from before that window cannot be matched to an Internal ` +
+      `record (reason: Missing Internal Record) and are correctly kept under Not Mapped rather than guessed. ` +
+      `This currently affects: <strong>${heavilyAffected.map(escapeHtml).join(', ')}</strong>. Source attribution ` +
+      `for these months will improve automatically once more historical Internal records become available -- ` +
+      `no approximate or fabricated attribution is applied in the meantime.`;
+    body.appendChild(histNote);
+  }
+
+  // ---- Reconciliation: two independent computations (ingestion-time dq counters vs. a
+  // fresh sum over the final grid) must agree, for every check below ----
+  let gridMappedTotal = 0, gridNotMappedTotal = 0;
+  for (const city of data.cities) {
+    for (const monthKey of data.months) {
+      gridMappedTotal += sumCountsForSources(data.grid, city, monthKey, ['Meta', 'Organic', 'Cross Sell'], STATUS_BUCKETS).leads;
+      gridNotMappedTotal += sumCountsForSources(data.grid, city, monthKey, ['Not Mapped'], STATUS_BUCKETS).leads;
+    }
+  }
+
   const recon = document.createElement('div');
   recon.className = 'dq-recon';
   const checks = [
     {
-      label: 'Matched + Not Mapped = Total External rows with a parseable date',
-      ok: (matched + unmatched) === (totalExternal - dq.invalidDates),
+      label: 'Mapped + Not Mapped = Total External rows with a parseable date',
+      ok: (matched + notMappedTotal) === (totalExternal - dq.invalidDates),
+    },
+    {
+      label: 'Grid-summed Mapped total (every City x Month) matches the ingestion-time count',
+      ok: gridMappedTotal === matched,
+    },
+    {
+      label: 'Grid-summed Not Mapped total (every City x Month) matches the ingestion-time count',
+      ok: gridNotMappedTotal === notMappedTotal,
     },
     {
       label: 'All 11 specified "Lost Purchased" statuses are recognised verbatim',

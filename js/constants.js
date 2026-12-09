@@ -60,16 +60,18 @@ const STATUS_BUCKET_LABELS = {
 };
 
 // ---- Metrics (exact order required) ----
+// `label` is the compact header text shown in the grid; `full` is the complete
+// description shown as a hover tooltip (title attribute) on the header cell.
 const METRICS = [
-  { key: 'leads', label: 'Leads', type: 'count' },
-  { key: 'visit', label: 'Visit', type: 'count' },
-  { key: 'lost', label: 'Lost Purchased', type: 'count' },
-  { key: 'retailed', label: 'Retailed', type: 'count' },
-  { key: 'leadToVisit', label: 'Lead to Visit %', type: 'pct' },
-  { key: 'leadToRetail', label: 'Lead to Retail %', type: 'pct' },
-  { key: 'visitToRetail', label: 'Visit to Retail %', type: 'pct' },
-  { key: 'leadToLost', label: 'Lead to Lost Purchased %', type: 'pct' },
-  { key: 'contribution', label: 'Contribution %', type: 'pct' },
+  { key: 'leads', label: 'Leads', full: 'Leads', type: 'count' },
+  { key: 'visit', label: 'Visit', full: 'Visit', type: 'count' },
+  { key: 'lost', label: 'Lost Purchased', full: 'Lost Purchased', type: 'count' },
+  { key: 'retailed', label: 'Retailed', full: 'Retailed', type: 'count' },
+  { key: 'leadToVisit', label: 'L2V', full: 'Lead to Visit', type: 'pct' },
+  { key: 'leadToRetail', label: 'L2R', full: 'Lead to Retail', type: 'pct' },
+  { key: 'visitToRetail', label: 'V2R', full: 'Visit to Retail', type: 'pct' },
+  { key: 'leadToLost', label: 'L2LP', full: 'Lead to Lost Purchased', type: 'pct' },
+  { key: 'contribution', label: 'Contrib%', full: 'Contribution Percentage', type: 'pct' },
 ];
 
 // Condensed metric set shown when a source group is collapsed.

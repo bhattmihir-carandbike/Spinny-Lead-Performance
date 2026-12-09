@@ -112,8 +112,9 @@ html, body {
   color: var(--color-text-muted);
   text-decoration: underline;
 }
-.btn-icon { font-size: 14px; }
+.btn-icon { font-size: 14px; display: inline-block; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-icon.spinning { animation: spin 0.8s linear infinite; }
 
 /* ---------- Error banner ---------- */
 .error-banner {
@@ -198,6 +199,11 @@ html, body {
   gap: 8px;
 }
 .ms-summary:hover { border-color: var(--color-accent); }
+.ms-summary.ms-active {
+  border-color: var(--color-accent);
+  background: #eef2ff;
+  font-weight: 600;
+}
 .ms-panel {
   position: absolute;
   top: calc(100% + 4px);
@@ -305,6 +311,44 @@ html, body {
 .recon-ok { color: var(--color-success); font-weight: 700; }
 .recon-fail { color: var(--color-danger); font-weight: 700; }
 
+.dq-reasons {
+  margin-top: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fcfcfd;
+}
+.dq-subheading {
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 6px;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.dq-reason-row {
+  display: grid;
+  grid-template-columns: 160px 1fr auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 4px 0;
+  font-size: 12px;
+}
+.dq-reason-label { font-weight: 700; }
+.dq-reason-detail { color: var(--color-text-muted); }
+.dq-reason-value { font-weight: 700; white-space: nowrap; }
+.dq-reason-pct { font-weight: 400; color: var(--color-text-muted); }
+
+.dq-hist-note {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-warning);
+  background: #fffbeb;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 /* ---------- Matrix ---------- */
 .matrix-section { }
 .matrix-toolbar {
@@ -337,15 +381,17 @@ html, body {
 table.matrix-table {
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-family: 'DM Mono', 'SFMono-Regular', Consolas, monospace;
   white-space: nowrap;
+  transition: opacity 0.12s ease;
 }
 .matrix-table th, .matrix-table td {
-  padding: 6px 10px;
+  padding: 4px 7px;
   border: 1px solid #e4e6ef;
   text-align: center;
   vertical-align: middle;
+  min-width: 46px;
 }
 .matrix-table td { color: #111827; }
 
@@ -384,20 +430,20 @@ table.matrix-table {
 .matrix-table thead th.th-row1 {
   top: 0; z-index: 15 !important;
   background: var(--month-bg); color: #111827;
-  font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
   border-top: 2px solid rgba(255,255,255,.6);
   border-left: 2px solid rgba(255,255,255,.5);
   border-right: 2px solid rgba(255,255,255,.5);
 }
 .matrix-table thead th.th-row2 {
-  top: 29px; z-index: 14 !important;
-  color: #111827; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  top: 26px; z-index: 14 !important;
+  color: #111827; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
   border-top: 2px solid rgba(255,255,255,.6);
 }
 .matrix-table thead th.th-row3 {
-  top: 58px; z-index: 13 !important;
+  top: 50px; z-index: 13 !important;
   background: var(--row3-bg); color: #111827;
-  font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em;
+  font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;
   font-family: var(--font-sans);
 }
 .matrix-table thead th.th-row3[data-sort-metric] { cursor: pointer; }
@@ -423,15 +469,25 @@ td.city-cell, th.city-cell {
   background: #f0f2f7;
   z-index: 10;
   text-align: left;
-  font-weight: 600;
+  font-weight: 700;
   font-family: var(--font-sans);
-  min-width: 140px;
-  border-right: 2px solid #d0d3e0;
+  min-width: 130px;
+  border-right: 2px solid #000;
 }
 
 /* ---- Row hover (uniform tint across the row, like HMSI) ---- */
 .matrix-table tbody tr:hover td { background: #eef2ff; }
 .matrix-table tbody tr:hover td.city-cell { background: #e0e5f0; }
+
+/* ---- Column highlight: hovering any cell (header or data) in a logical column
+   highlights every cell sharing its data-col-key, via JS toggling this class. ---- */
+.matrix-table .col-hover { background: #eef6ff !important; }
+.matrix-table th.col-hover { background: #d9ecff !important; }
+
+/* ---- Persistent highlight for the column currently driving the sort order,
+   distinct from the transient hover tint above. ---- */
+.matrix-table td.col-sort-active { background: #fff7e0; }
+.matrix-table td.col-sort-active.col-hover { background: #ffedb8 !important; }
 
 /* ---- Grand total row ---- */
 tr.grand-total-row td {
@@ -448,9 +504,9 @@ tr.grand-total-row td.city-cell { background: #d0d3e0 !important; }
 .grp-notmapped { background: var(--notmapped-hbg) !important; }
 .grp-total { background: var(--total-hbg) !important; }
 
-/* .sub-meta / .sub-organic / etc carry no fill of their own (row 3 uses one shared
-   neutral --row3-bg, set on .th-row3) — they exist only so .col-group-start.sub-X
-   below can colour that one column's left border per source. */
+/* .sub-meta / .sub-organic / etc are present in the DOM (render.js tags every th-row3
+   with one) but unstyled here: row 3 uses one shared neutral --row3-bg, and column
+   separators below are uniform black rather than per-source, per spec. */
 
 /* ---- Data cell fills (light pastel tints; text is always black, set above) ---- */
 td.cell-meta { background: var(--meta-cellbg); }
@@ -462,14 +518,13 @@ td.cell-total { background: var(--total-cellbg); font-weight: 600; }
 /* Dashes ('-' for undefined ratios) stay black like every other value in the grid,
    per the mandatory black-font requirement; only the border/background set them apart. */
 
-/* ---- Group/column separators ---- */
-.col-month-start { border-left: 3px solid var(--header-divider) !important; }
-.col-group-start.sub-meta, .col-group-start.cell-meta { border-left: 2px solid var(--meta-acc) !important; }
-.col-group-start.sub-organic, .col-group-start.cell-organic { border-left: 2px solid var(--organic-acc) !important; }
-.col-group-start.sub-crosssell, .col-group-start.cell-crosssell { border-left: 2px solid var(--crosssell-acc) !important; }
-.col-group-start.sub-notmapped, .col-group-start.cell-notmapped { border-left: 2px solid var(--notmapped-acc) !important; }
-.col-group-start.sub-total, .col-group-start.cell-total { border-left: 2px solid var(--total-acc) !important; }
-.col-group-end { border-right: 2px solid rgba(17,24,39,.12) !important; }
+/* ---- Group/column separators: black throughout, Month stronger than Source, per
+   the explicit "clearly separated groups" requirement. .col-month-start is declared
+   after .col-group-start so it wins the cascade at the one column where both classes
+   land on the same cell (a month's first source is also that source's first column). ---- */
+.col-group-start { border-left: 1.5px solid #000 !important; }
+.col-group-end { border-right: 1.5px solid #000 !important; }
+.col-month-start { border-left: 3px solid #000 !important; }
 
 .collapse-toggle {
   cursor: pointer;
