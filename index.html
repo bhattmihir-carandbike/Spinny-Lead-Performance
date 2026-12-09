@@ -6,21 +6,24 @@
 <title>Spinny Lead Performance Dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-left">
-      <h1>Lead Performance Dashboard</h1>
-      <span class="subtitle">Internal vs External PI &middot; City / Month / Source</span>
+      <div class="topbar-logo">&#x1F4CA;</div>
+      <div>
+        <h1>Lead Performance Dashboard</h1>
+        <span class="subtitle">Internal vs External PI &middot; City / Month / Source</span>
+      </div>
     </div>
     <div class="topbar-right">
-      <div class="status-block">
+      <div class="status-pill" id="statusPill">
         <span id="dataStatusDot" class="status-dot status-loading"></span>
         <span id="dataStatusText">Loading&hellip;</span>
       </div>
-      <div class="refresh-info">
+      <div class="status-pill refresh-info-pill">
         <span id="lastRefreshText">Never refreshed</span>
       </div>
       <button id="refreshBtn" class="btn btn-primary">
@@ -60,17 +63,23 @@
       <div class="dq-body hidden" id="dqBody"></div>
     </section>
 
-    <section class="matrix-section">
+    <section class="matrix-card">
       <div class="matrix-toolbar">
-        <div class="row-dim-label">Rows: <strong>City</strong>
-          <span class="muted-note">(State view: see README &mdash; deferred pending a reliable city&rarr;state reference)</span>
+        <div class="matrix-toolbar-left">
+          <span class="matrix-title">Performance Matrix</span>
+          <span class="row-dim-label">Rows: <strong>City</strong>
+            <span class="muted-note">(State view: see README &mdash; deferred pending a reliable city&rarr;state reference)</span>
+          </span>
         </div>
-        <div class="legend">
-          <span class="legend-chip chip-meta">Meta</span>
-          <span class="legend-chip chip-organic">Organic</span>
-          <span class="legend-chip chip-crosssell">Cross Sell</span>
-          <span class="legend-chip chip-notmapped">Not Mapped</span>
-          <span class="legend-chip chip-total">Total</span>
+        <div class="matrix-toolbar-right">
+          <div class="legend">
+            <span class="legend-chip chip-meta">Meta</span>
+            <span class="legend-chip chip-organic">Organic</span>
+            <span class="legend-chip chip-crosssell">Cross Sell</span>
+            <span class="legend-chip chip-notmapped">Not Mapped</span>
+            <span class="legend-chip chip-total">Total</span>
+          </div>
+          <span class="rows-badge" id="rowsBadge">&mdash; rows</span>
         </div>
       </div>
       <div class="table-scroll" id="tableScroll">

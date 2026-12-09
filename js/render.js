@@ -207,6 +207,9 @@ function renderTable(data) {
   const activeSources = SOURCES.filter(s => effectiveSet(filterState.sources, SOURCES).has(s));
   const activeStatuses = [...effectiveSet(filterState.statuses, STATUS_BUCKETS)];
 
+  const rowsBadge = document.getElementById('rowsBadge');
+  if (rowsBadge) rowsBadge.textContent = `${activeCities.length} row${activeCities.length === 1 ? '' : 's'}`;
+
   if (activeMonths.length === 0 || activeCities.length === 0 || activeSources.length === 0) {
     const empty = document.createElement('caption');
     empty.textContent = 'No data matches the current filters.';
