@@ -91,11 +91,11 @@ async function refresh(isInitial) {
 
 function initDqToggle() {
   const toggle = document.getElementById('dqToggle');
-  const chevron = document.getElementById('dqChevron');
+  const panel = document.getElementById('dqPanel');
   toggle.addEventListener('click', () => {
     const body = document.getElementById('dqBody');
     body.classList.toggle('hidden');
-    chevron.innerHTML = body.classList.contains('hidden') ? '&#9656;' : '&#9662;';
+    panel.classList.toggle('expanded', !body.classList.contains('hidden'));
   });
 }
 
@@ -104,6 +104,12 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('refreshBtn').addEventListener('click', () => refresh(false));
   document.getElementById('resetFiltersBtn').addEventListener('click', () => {
     if (currentData) resetFilters(currentData);
+  });
+  document.getElementById('expandAllBtn').addEventListener('click', () => {
+    if (currentData) expandAllGroups(currentData);
+  });
+  document.getElementById('collapseAllBtn').addEventListener('click', () => {
+    if (currentData) collapseAllGroups(currentData);
   });
   refresh(true);
 });

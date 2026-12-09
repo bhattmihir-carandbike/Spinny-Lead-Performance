@@ -12,9 +12,11 @@
 <body>
   <header class="topbar">
     <div class="topbar-left">
-      <div class="topbar-logo">&#x1F4CA;</div>
+      <div class="topbar-logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11"/><rect x="3" y="11" width="18" height="6" rx="2"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/></svg>
+      </div>
       <div>
-        <h1>Lead Performance Dashboard</h1>
+        <h1>Spinny Lead Performance Dashboard</h1>
         <span class="subtitle">Internal vs External PI &middot; City / Month / Source</span>
       </div>
     </div>
@@ -27,7 +29,7 @@
         <span id="lastRefreshText">Never refreshed</span>
       </div>
       <button id="refreshBtn" class="btn btn-primary">
-        <span class="btn-icon">&#x21bb;</span> Refresh data
+        <span class="btn-icon">&#x21bb;</span> Refresh Data
       </button>
     </div>
   </header>
@@ -36,38 +38,113 @@
 
   <main id="appMain" class="app-main hidden">
 
+    <section class="kpi-grid" aria-label="Key metrics" id="kpiGrid">
+      <div class="kpi-card kpi-blue">
+        <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg></div>
+        <div class="kpi-body">
+          <div class="kpi-label">Total Leads</div>
+          <div class="kpi-value" id="kpiTotalLeads">&mdash;</div>
+        </div>
+      </div>
+      <div class="kpi-card kpi-green">
+        <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 15l2.5 2.5L16 12"/></svg></div>
+        <div class="kpi-body">
+          <div class="kpi-label">Visit</div>
+          <div class="kpi-value" id="kpiVisit">&mdash;</div>
+          <div class="kpi-sub" id="kpiVisitSub">&nbsp;</div>
+        </div>
+      </div>
+      <div class="kpi-card kpi-amber">
+        <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11"/><rect x="3" y="11" width="18" height="6" rx="2"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/></svg></div>
+        <div class="kpi-body">
+          <div class="kpi-label">Lost Purchased</div>
+          <div class="kpi-value" id="kpiLost">&mdash;</div>
+          <div class="kpi-sub" id="kpiLostSub">&nbsp;</div>
+        </div>
+      </div>
+      <div class="kpi-card kpi-purple">
+        <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11"/><rect x="3" y="11" width="18" height="6" rx="2"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/></svg></div>
+        <div class="kpi-body">
+          <div class="kpi-label">Retailed</div>
+          <div class="kpi-value" id="kpiRetailed">&mdash;</div>
+          <div class="kpi-sub" id="kpiRetailedSub">&nbsp;</div>
+        </div>
+      </div>
+      <div class="kpi-card kpi-indigo">
+        <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg></div>
+        <div class="kpi-body">
+          <div class="kpi-label">Matched Leads</div>
+          <div class="kpi-value" id="kpiMatched">&mdash;</div>
+          <div class="kpi-sub" id="kpiMatchedSub">&nbsp;</div>
+        </div>
+      </div>
+      <div class="kpi-card kpi-coral">
+        <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15l6-6"/><path d="M8 11L5.5 13.5a3 3 0 0 0 4.24 4.24L12 15.5"/><path d="M16 13l2.5-2.5a3 3 0 0 0-4.24-4.24L12 8.5"/></svg></div>
+        <div class="kpi-body">
+          <div class="kpi-label">Not Mapped</div>
+          <div class="kpi-value" id="kpiNotMapped">&mdash;</div>
+          <div class="kpi-sub" id="kpiNotMappedSub">&nbsp;</div>
+        </div>
+      </div>
+    </section>
+
     <section class="filters-bar" aria-label="Filters">
       <div class="filter-group">
-        <label>Month</label>
+        <label><svg class="filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Month</label>
         <div class="multiselect" id="filterMonth" data-filter="month"></div>
       </div>
       <div class="filter-group">
-        <label>City</label>
+        <label><svg class="filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-7.5 7-12a7 7 0 1 0-14 0c0 4.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>City</label>
         <div class="multiselect searchable" id="filterCity" data-filter="city"></div>
       </div>
       <div class="filter-group">
-        <label>Source</label>
+        <label><svg class="filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 10.8L15.7 7.2M8.3 13.2l7.4 3.6"/></svg>Source</label>
         <div class="multiselect" id="filterSource" data-filter="source"></div>
       </div>
       <div class="filter-group">
-        <label>Status <span class="optional-tag">optional</span></label>
+        <label><svg class="filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="3" height="9" rx="1"/><rect x="10.5" y="6" width="3" height="14" rx="1"/><rect x="17" y="13" width="3" height="7" rx="1"/></svg>Status <span class="optional-tag">optional</span></label>
         <div class="multiselect" id="filterStatus" data-filter="status"></div>
       </div>
       <div class="filter-group filter-actions">
-        <button id="resetFiltersBtn" class="btn btn-ghost">Reset filters</button>
+        <button id="resetFiltersBtn" class="btn btn-ghost">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 1 3 6.7"/><path d="M3 17v-5h5"/></svg>
+          Reset Filters
+        </button>
+      </div>
+      <div class="filter-spacer"></div>
+      <div class="view-toggle" id="viewToggle" role="group" aria-label="Row dimension">
+        <button class="view-toggle-btn active" id="viewToggleCity" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="10" height="18" rx="1"/><rect x="15" y="9" width="6" height="12" rx="1"/><path d="M7 7h1M11 7h1M7 11h1M11 11h1M7 15h1M11 15h1"/></svg>
+          City
+        </button>
+        <button class="view-toggle-btn" id="viewToggleState" type="button" disabled
+          title="State view is unavailable: there is no reliable City&rarr;State reference yet. See README.">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4L4 6v14l5-2 6 2 5-2V4l-5 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
+          State
+        </button>
       </div>
     </section>
 
     <section class="dq-panel" id="dqPanel" aria-label="Data quality summary">
-      <button class="dq-toggle" id="dqToggle">Data quality &amp; reconciliation <span id="dqChevron">&#9656;</span></button>
+      <button class="dq-toggle" id="dqToggle">
+        <span class="dq-toggle-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 8-7 9-4-1-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+          Data Quality &amp; Reconciliation
+        </span>
+        <span class="dq-summary-strip" id="dqSummaryStrip"></span>
+        <span class="dq-chevron" id="dqChevron">&#9662;</span>
+      </button>
       <div class="dq-body hidden" id="dqBody"></div>
     </section>
 
     <section class="matrix-card">
       <div class="matrix-toolbar">
         <div class="matrix-toolbar-left">
-          <span class="matrix-title">Performance Matrix</span>
-          <span class="row-dim-label">Rows: <strong>City</strong>
+          <span class="matrix-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="3" height="9" rx="1"/><rect x="10.5" y="6" width="3" height="14" rx="1"/><rect x="17" y="13" width="3" height="7" rx="1"/></svg>
+            Performance Matrix
+          </span>
+          <span class="row-dim-label">Rows: <strong id="rowDimLabel">City</strong>
             <span class="muted-note">(State view: see README &mdash; deferred pending a reliable city&rarr;state reference)</span>
           </span>
         </div>
@@ -79,6 +156,14 @@
             <span class="legend-chip chip-notmapped">Not Mapped</span>
             <span class="legend-chip chip-total">Total</span>
           </div>
+          <button id="expandAllBtn" class="btn btn-ghost btn-small">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H3v6M15 3h6v6M3 15v6h6M21 15v6h-6"/></svg>
+            Expand All
+          </button>
+          <button id="collapseAllBtn" class="btn btn-ghost btn-small">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h6V3M15 3v6h6M21 15h-6v6M9 21v-6H3"/></svg>
+            Collapse All
+          </button>
           <span class="rows-badge" id="rowsBadge">&mdash; rows</span>
         </div>
       </div>

@@ -509,6 +509,7 @@ function renderDataQuality(data) {
 
   const totalExternal = dq.externalTotalRows;
   const matched = dq.mapped;
+  const uniqueLeads = totalExternal - dq.duplicateExternalIds;
 
   // "Not Mapped" is every row resolveSource() could not place into Meta/Organic/Cross Sell,
   // for exactly one of four mutually-exclusive reasons. These four always sum to the full
@@ -520,16 +521,30 @@ function renderDataQuality(data) {
   const notMappedTotal = reasonMissingOwnership + reasonMissingInternalRecord
     + reasonSourceUnavailable + reasonMappingConflict;
 
+  // ---- Always-visible compact summary strip (shown whether the panel is expanded or
+  // not), mirroring the headline numbers also shown on the KPI cards above ----
+  const strip = document.getElementById('dqSummaryStrip');
+  if (strip) {
+    const datedTotal = totalExternal - dq.invalidDates;
+    const stripItems = [
+      { label: 'Total Records', value: totalExternal },
+      { label: 'Unique Leads', value: uniqueLeads },
+      { label: 'Matched', value: matched, pct: formatPct(matched, datedTotal), cls: 'good' },
+      { label: 'Not Mapped', value: notMappedTotal, pct: formatPct(notMappedTotal, datedTotal), cls: notMappedTotal > 0 ? 'warn' : '' },
+      { label: 'Duplicate IDs', value: dq.duplicateExternalIds, cls: dq.duplicateExternalIds > 0 ? 'bad' : 'good' },
+      { label: 'Conflicting Mapping', value: reasonMappingConflict, cls: reasonMappingConflict > 0 ? 'bad' : 'good' },
+      { label: 'Invalid Dates', value: dq.invalidDates, cls: dq.invalidDates > 0 ? 'warn' : 'good' },
+    ];
+    strip.innerHTML = stripItems.map(s => `<span class="dq-strip-item">` +
+      `<span class="dq-strip-value ${s.cls || ''}">${formatCount(s.value)}${s.pct ? ` <small>(${s.pct})</small>` : ''}</span>` +
+      `<span class="dq-strip-label">${s.label}</span></span>`).join('');
+  }
+
   const cards = [
-    { label: 'Total External records', value: totalExternal },
     { label: 'External records with non-blank Ownership', value: totalExternal - dq.ownershipBlank },
-    { label: 'Successfully mapped leads (Meta/Organic/Cross Sell)', value: matched, cls: 'good' },
-    { label: 'Not Mapped leads (all reasons combined)', value: notMappedTotal, cls: notMappedTotal > 0 ? 'warn' : '' },
-    { label: 'Duplicate Internal External Lead IDs', value: dq.internal.duplicateExternalLeadIds, cls: dq.internal.duplicateExternalLeadIds > 0 ? 'bad' : 'good' },
     { label: 'Ownership values matching >1 Internal row', value: dq.duplicateOwnershipMatches, cls: dq.duplicateOwnershipMatches > 0 ? 'bad' : 'good' },
     { label: 'Leads with blank Current_Status', value: dq.blankStatus },
-    { label: 'External rows with duplicate "id"', value: dq.duplicateExternalIds, cls: dq.duplicateExternalIds > 0 ? 'bad' : 'good' },
-    { label: 'Rows with invalid/unparseable Lead_date (excluded from matrix)', value: dq.invalidDates, cls: dq.invalidDates > 0 ? 'warn' : 'good' },
+    { label: 'Duplicate Internal External Lead IDs', value: dq.internal.duplicateExternalLeadIds, cls: dq.internal.duplicateExternalLeadIds > 0 ? 'bad' : 'good' },
     { label: 'Rows with blank city (bucketed as "Unknown")', value: dq.blankCity },
   ];
 
@@ -653,7 +668,54 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// ---- KPI cards: every figure is derived from the same live grid/dq counters the rest
+// of the dashboard uses -- nothing here is a hard-coded or illustrative value. ----
+function renderKpiCards(data) {
+  const dq = data.dq;
+  const totalLeads = dq.externalTotalRows - dq.invalidDates;
+
+  let visit = 0, lost = 0, retailed = 0;
+  for (const city of data.cities) {
+    for (const monthKey of data.months) {
+      const c = sumCountsForSources(data.grid, city, monthKey, SOURCES, STATUS_BUCKETS);
+      visit += c.visit;
+      lost += c.lost;
+      retailed += c.retailed;
+    }
+  }
+  const matched = dq.mapped;
+  const notMappedTotal = dq.ownershipBlank + dq.unmatchedNonBlank + dq.unexpectedSourceCount + dq.conflictingSourceIds;
+
+  const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+  set('kpiTotalLeads', formatCount(totalLeads));
+  set('kpiVisit', formatCount(visit));
+  set('kpiVisitSub', `L2V: ${formatPct(visit, totalLeads)}`);
+  set('kpiLost', formatCount(lost));
+  set('kpiLostSub', `L2LP: ${formatPct(lost, totalLeads)}`);
+  set('kpiRetailed', formatCount(retailed));
+  set('kpiRetailedSub', `L2R: ${formatPct(retailed, totalLeads)}`);
+  set('kpiMatched', formatCount(matched));
+  set('kpiMatchedSub', `Mapping: ${formatPct(matched, totalLeads)}`);
+  set('kpiNotMapped', formatCount(notMappedTotal));
+  set('kpiNotMappedSub', formatPct(notMappedTotal, totalLeads));
+}
+
+// ---- Expand All / Collapse All: operate on the same collapsedMonths /
+// condensedSourceCols state the individual chevrons use, so there is exactly one
+// source of truth for expand/collapse state. ----
+function expandAllGroups(data) {
+  collapsedMonths.clear();
+  condensedSourceCols.clear();
+  renderTable(data);
+}
+function collapseAllGroups(data) {
+  data.months.forEach(m => collapsedMonths.add(m));
+  data.months.forEach(m => SOURCES_WITH_TOTAL.forEach(s => condensedSourceCols.add(`${m}|${s}`)));
+  renderTable(data);
+}
+
 function renderAll(data) {
+  renderKpiCards(data);
   renderTable(data);
   renderDataQuality(data);
 }
