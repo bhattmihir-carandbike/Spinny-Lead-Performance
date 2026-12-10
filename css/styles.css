@@ -744,6 +744,25 @@ tr.grand-total-row td {
 }
 tr.grand-total-row td.city-cell { background: var(--slate-800) !important; color: #fff; }
 
+/* ---- Overall Total row: the Grand Total row's counterpart at the top, pinned directly
+   beneath the 3-level header (top offset measured and applied in JS, same technique as
+   the header rows themselves) so it stays visible while the city rows scroll past it --
+   an Excel-style frozen row. Represents the exact same city-aggregated totals as the
+   Grand Total row below (see buildTotalsRow in render.js); shown at both ends since each
+   serves a different scroll position in a long city list. */
+tr.overall-total-row td {
+  position: sticky;
+  z-index: 12;
+  background: #eef0f7 !important;
+  font-weight: 800;
+  border-bottom: 2px solid #4b5563;
+}
+tr.overall-total-row td.city-cell {
+  z-index: 25;
+  background: var(--slate-800) !important;
+  color: #fff;
+}
+
 /* ---- Data cell fills (very light pastel tints; text is always black) ---- */
 td.cell-meta { background: var(--meta-cellbg); }
 td.cell-organic { background: var(--organic-cellbg); }

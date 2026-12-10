@@ -389,7 +389,6 @@ function renderTable(data) {
 
   // Body
   const tbody = document.createElement('tbody');
-  const grandTotals = {}; // key "monthKey|source" -> raw (both-modes) counts accumulated across visible cities
   const addRawCounts = (acc, add) => {
     acc.leads += add.leads;
     for (const key of MILESTONE_FIELDS) {
@@ -397,6 +396,61 @@ function renderTable(data) {
       acc.onUpdate[key] += add.onUpdate[key];
     }
   };
+
+  // Aggregate every visible city's raw (both-modes) counts up front -- not a sum of
+  // per-city percentages, a sum of the underlying leads/milestone counts -- so the sticky
+  // Overall Total row (pinned at the top, under the header) and the Grand Total row
+  // (bottom) read from exactly the same numbers and never drift apart. Percentages for
+  // either row are computed from these aggregated counts via metricValue(), same as every
+  // other cell, never averaged.
+  const grandTotals = {}; // key "monthKey|source" -> raw (both-modes) counts accumulated across visible cities
+  for (const city of orderedCities) {
+    for (const monthKey of activeMonths) {
+      const totalRawCounts = sumCountsForSources(data.grid, city, monthKey, activeSources, activeStatuses);
+      const gKey = `${monthKey}|Total`;
+      grandTotals[gKey] = grandTotals[gKey] || zeroRawCounts();
+      addRawCounts(grandTotals[gKey], totalRawCounts);
+      activeSources.forEach(source => {
+        const rawCounts = sumCountsForSources(data.grid, city, monthKey, [source], activeStatuses);
+        const sKey = `${monthKey}|${source}`;
+        grandTotals[sKey] = grandTotals[sKey] || zeroRawCounts();
+        addRawCounts(grandTotals[sKey], rawCounts);
+      });
+    }
+  }
+
+  // Builds a totals row (Overall Total at the top, Grand Total at the bottom) from the
+  // aggregated grandTotals above -- both represent the identical city-aggregated totals,
+  // just shown at the two scroll positions a long city list needs them at.
+  function buildTotalsRow(rowClass, cityLabel) {
+    const tr = document.createElement('tr');
+    tr.className = rowClass;
+    const cityTd = document.createElement('td');
+    cityTd.className = 'city-cell';
+    cityTd.textContent = cityLabel;
+    tr.appendChild(cityTd);
+    for (const monthKey of activeMonths) {
+      const totalRawCounts = grandTotals[`${monthKey}|Total`] || zeroRawCounts();
+      const totalCounts = modeCounts(totalRawCounts, reportMode);
+      sourcesForMonth(monthKey, activeSources).forEach((source, sIdx) => {
+        const counts = source === 'Total' ? totalCounts : modeCounts(grandTotals[`${monthKey}|${source}`] || zeroRawCounts(), reportMode);
+        const condensed = isSourceCondensed(monthKey, source);
+        const metrics = condensed ? METRICS.filter(m => METRICS_CONDENSED_KEYS.has(m.key)) : METRICS;
+        metrics.forEach((m, mIdx) => {
+          const td = document.createElement('td');
+          const classes = [];
+          if (sIdx === 0 && mIdx === 0) classes.push('col-month-start');
+          if (mIdx === metrics.length - 1) classes.push('col-group-end');
+          td.className = classes.join(' ');
+          td.textContent = metricValue(m.key, counts, totalCounts.leads);
+          tr.appendChild(td);
+        });
+      });
+    }
+    return tr;
+  }
+
+  tbody.appendChild(buildTotalsRow('overall-total-row', 'OVERALL TOTAL'));
 
   for (const city of orderedCities) {
     const tr = document.createElement('tr');
@@ -408,21 +462,12 @@ function renderTable(data) {
     for (const monthKey of activeMonths) {
       const totalRawCounts = sumCountsForSources(data.grid, city, monthKey, activeSources, activeStatuses);
       const totalCounts = modeCounts(totalRawCounts, reportMode);
-      const gKey = `${monthKey}|Total`;
-      grandTotals[gKey] = grandTotals[gKey] || zeroRawCounts();
-      addRawCounts(grandTotals[gKey], totalRawCounts);
 
       sourcesForMonth(monthKey, activeSources).forEach((source, sIdx) => {
         const rawCounts = source === 'Total'
           ? totalRawCounts
           : sumCountsForSources(data.grid, city, monthKey, [source], activeStatuses);
         const counts = modeCounts(rawCounts, reportMode);
-
-        if (source !== 'Total') {
-          const sKey = `${monthKey}|${source}`;
-          grandTotals[sKey] = grandTotals[sKey] || zeroRawCounts();
-          addRawCounts(grandTotals[sKey], rawCounts);
-        }
 
         const condensed = isSourceCondensed(monthKey, source);
         const metrics = condensed ? METRICS.filter(m => METRICS_CONDENSED_KEYS.has(m.key)) : METRICS;
@@ -446,33 +491,7 @@ function renderTable(data) {
   }
   table.appendChild(tbody);
 
-  // Grand total row
-  const trGrand = document.createElement('tr');
-  trGrand.className = 'grand-total-row';
-  const grandCityTd = document.createElement('td');
-  grandCityTd.className = 'city-cell';
-  grandCityTd.textContent = `Grand Total (${orderedCities.length} cities)`;
-  trGrand.appendChild(grandCityTd);
-
-  for (const monthKey of activeMonths) {
-    const totalRawCounts = grandTotals[`${monthKey}|Total`] || zeroRawCounts();
-    const totalCounts = modeCounts(totalRawCounts, reportMode);
-    sourcesForMonth(monthKey, activeSources).forEach((source, sIdx) => {
-      const counts = source === 'Total' ? totalCounts : modeCounts(grandTotals[`${monthKey}|${source}`] || zeroRawCounts(), reportMode);
-      const condensed = isSourceCondensed(monthKey, source);
-      const metrics = condensed ? METRICS.filter(m => METRICS_CONDENSED_KEYS.has(m.key)) : METRICS;
-      metrics.forEach((m, mIdx) => {
-        const td = document.createElement('td');
-        const classes = [];
-        if (sIdx === 0 && mIdx === 0) classes.push('col-month-start');
-        if (mIdx === metrics.length - 1) classes.push('col-group-end');
-        td.className = classes.join(' ');
-        td.textContent = metricValue(m.key, counts, totalCounts.leads);
-        trGrand.appendChild(td);
-      });
-    });
-  }
-  tbody.appendChild(trGrand);
+  tbody.appendChild(buildTotalsRow('grand-total-row', `Grand Total (${orderedCities.length} cities)`));
 
   // Wire up collapse toggles
   table.querySelectorAll('[data-month]').forEach(el => {
@@ -511,14 +530,21 @@ function renderTable(data) {
   });
 
   // Sticky header row offsets depend on actual rendered row heights; measure and apply.
+  // The Overall Total row (tbody's first row) is pinned the same way, directly beneath
+  // row3, so it stays visible under the frozen header while the city rows scroll past it.
   requestAnimationFrame(() => {
     const row1 = thead.rows[0], row2 = thead.rows[1], row3 = thead.rows[2];
+    const overallRow = tbody.rows[0];
     if (row1 && row2) {
       const h1 = row1.getBoundingClientRect().height;
       [...row2.cells].forEach(c => { c.style.top = h1 + 'px'; });
       if (row3) {
         const h2 = row2.getBoundingClientRect().height;
         [...row3.cells].forEach(c => { c.style.top = (h1 + h2) + 'px'; });
+        if (overallRow && overallRow.classList.contains('overall-total-row')) {
+          const h3 = row3.getBoundingClientRect().height;
+          [...overallRow.cells].forEach(c => { c.style.top = (h1 + h2 + h3) + 'px'; });
+        }
       }
     }
     table.style.opacity = '1';
