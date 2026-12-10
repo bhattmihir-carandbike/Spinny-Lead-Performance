@@ -62,20 +62,32 @@ const STATUS_BUCKET_LABELS = {
 // ---- Metrics (exact order required) ----
 // `label` is the compact header text shown in the grid; `full` is the complete
 // description shown as a hover tooltip (title attribute) on the header cell.
+// All four milestone counts and percentages are driven by the active reporting mode
+// (On Create / On Update, see REPORT_MODES) -- metricValue()/metricRawValue() in
+// render.js read counts.tds/tdc/token/delivery, which are already picked for the
+// active mode before these functions ever see them.
 const METRICS = [
   { key: 'leads', label: 'Leads', full: 'Leads', type: 'count' },
-  { key: 'visit', label: 'Visit', full: 'Visit', type: 'count' },
-  { key: 'lost', label: 'Lost Purchased', full: 'Lost Purchased', type: 'count' },
-  { key: 'retailed', label: 'Retailed', full: 'Retailed', type: 'count' },
-  { key: 'leadToVisit', label: 'L2V', full: 'Lead to Visit', type: 'pct' },
-  { key: 'leadToRetail', label: 'L2R', full: 'Lead to Retail', type: 'pct' },
-  { key: 'visitToRetail', label: 'V2R', full: 'Visit to Retail', type: 'pct' },
-  { key: 'leadToLost', label: 'L2LP', full: 'Lead to Lost Purchased', type: 'pct' },
-  { key: 'contribution', label: 'Contrib%', full: 'Contribution Percentage', type: 'pct' },
+  { key: 'tds', label: 'TDS', full: 'TDS', type: 'count' },
+  { key: 'tdc', label: 'TDC', full: 'TDC', type: 'count' },
+  { key: 'token', label: 'Token', full: 'Token', type: 'count' },
+  { key: 'delivery', label: 'Delivery', full: 'Delivery', type: 'count' },
+  { key: 'tdsPct', label: 'TDS%', full: 'TDS / Total Leads Created in the Reporting Month', type: 'pct' },
+  { key: 'tdcPct', label: 'TDC%', full: 'TDC / Total Leads Created in the Reporting Month', type: 'pct' },
+  { key: 'tokenPct', label: 'Token%', full: 'Token / Total Leads Created in the Reporting Month', type: 'pct' },
+  { key: 'deliveryPct', label: 'Delivery%', full: 'Delivery / Total Leads Created in the Reporting Month', type: 'pct' },
 ];
 
 // Condensed metric set shown when a source group is collapsed.
-const METRICS_CONDENSED_KEYS = new Set(['leads', 'leadToRetail', 'contribution']);
+const METRICS_CONDENSED_KEYS = new Set(['leads', 'deliveryPct']);
+
+// ---- Reporting modes ----
+const REPORT_MODES = ['onCreate', 'onUpdate'];
+const REPORT_MODE_LABELS = { onCreate: 'On Create', onUpdate: 'On Update' };
+const REPORT_MODE_SUBTITLES = {
+  onCreate: 'On Create: Milestones attributed to lead creation month.',
+  onUpdate: 'On Update: Milestones attributed to actual milestone date.',
+};
 
 const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -128,6 +140,10 @@ function parseFlexibleDate(raw) {
   const d = new Date(s);
   if (!isNaN(d.getTime())) return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
   return null;
+}
+
+function dateToMonthKey(date) {
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
 function formatPct(numerator, denominator) {

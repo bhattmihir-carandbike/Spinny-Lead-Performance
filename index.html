@@ -49,33 +49,33 @@
       <div class="kpi-card kpi-green">
         <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 15l2.5 2.5L16 12"/></svg></div>
         <div class="kpi-body">
-          <div class="kpi-label">Visit</div>
-          <div class="kpi-value" id="kpiVisit">&mdash;</div>
-          <div class="kpi-sub" id="kpiVisitSub">&nbsp;</div>
+          <div class="kpi-label">TDS</div>
+          <div class="kpi-value" id="kpiTds">&mdash;</div>
+          <div class="kpi-sub" id="kpiTdsSub">&nbsp;</div>
         </div>
       </div>
       <div class="kpi-card kpi-amber">
         <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11"/><rect x="3" y="11" width="18" height="6" rx="2"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/></svg></div>
         <div class="kpi-body">
-          <div class="kpi-label">Lost Purchased</div>
-          <div class="kpi-value" id="kpiLost">&mdash;</div>
-          <div class="kpi-sub" id="kpiLostSub">&nbsp;</div>
+          <div class="kpi-label">TDC</div>
+          <div class="kpi-value" id="kpiTdc">&mdash;</div>
+          <div class="kpi-sub" id="kpiTdcSub">&nbsp;</div>
         </div>
       </div>
       <div class="kpi-card kpi-purple">
         <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11"/><rect x="3" y="11" width="18" height="6" rx="2"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/></svg></div>
         <div class="kpi-body">
-          <div class="kpi-label">Retailed</div>
-          <div class="kpi-value" id="kpiRetailed">&mdash;</div>
-          <div class="kpi-sub" id="kpiRetailedSub">&nbsp;</div>
+          <div class="kpi-label">Token</div>
+          <div class="kpi-value" id="kpiToken">&mdash;</div>
+          <div class="kpi-sub" id="kpiTokenSub">&nbsp;</div>
         </div>
       </div>
       <div class="kpi-card kpi-indigo">
         <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg></div>
         <div class="kpi-body">
-          <div class="kpi-label">Matched Leads</div>
-          <div class="kpi-value" id="kpiMatched">&mdash;</div>
-          <div class="kpi-sub" id="kpiMatchedSub">&nbsp;</div>
+          <div class="kpi-label">Delivery</div>
+          <div class="kpi-value" id="kpiDelivery">&mdash;</div>
+          <div class="kpi-sub" id="kpiDeliverySub">&nbsp;</div>
         </div>
       </div>
       <div class="kpi-card kpi-coral">
@@ -138,6 +138,13 @@
     </section>
 
     <section class="matrix-card">
+      <div class="mode-toolbar">
+        <div class="mode-toggle" role="group" aria-label="Reporting mode">
+          <button class="mode-btn active" type="button" data-mode="onCreate">On Create</button>
+          <button class="mode-btn" type="button" data-mode="onUpdate">On Update</button>
+        </div>
+        <span class="mode-subtitle" id="modeSubtitle">On Create: Milestones attributed to lead creation month.</span>
+      </div>
       <div class="matrix-toolbar">
         <div class="matrix-toolbar-left">
           <span class="matrix-title">

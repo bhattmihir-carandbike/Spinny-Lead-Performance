@@ -111,6 +111,9 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('collapseAllBtn').addEventListener('click', () => {
     if (currentData) collapseAllGroups(currentData);
   });
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => setReportMode(btn.dataset.mode, currentData));
+  });
   window.addEventListener('resize', () => updateMatrixLayout());
   refresh(true);
 });

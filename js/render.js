@@ -7,6 +7,9 @@ const filterState = {
 };
 const collapsedMonths = new Set();
 const condensedSourceCols = new Set(); // keys "monthKey|source"
+// Active reporting mode ('onCreate' | 'onUpdate'). Switching it only re-renders from the
+// already-fetched grid (see dataPipeline.js) -- no new Google Sheets request.
+let reportMode = 'onCreate';
 // Sort state: which single metric column (identified by monthKey+source+metricKey) the
 // City rows are currently ordered by. direction cycles null -> 'desc' -> 'asc' -> null.
 const sortState = { monthKey: null, source: null, metricKey: null, direction: null };
@@ -23,10 +26,12 @@ function effectiveSet(selected, universe) {
 // and on resize, since the toolbar can wrap to more than one line at narrow widths. ----
 function updateMatrixLayout() {
   const toolbar = document.querySelector('.matrix-toolbar');
+  const modeToolbar = document.querySelector('.mode-toolbar');
   const scroller = document.getElementById('tableScroll');
   if (!toolbar || !scroller) return;
-  const toolbarH = Math.ceil(toolbar.getBoundingClientRect().height);
-  scroller.style.height = `calc(100vh - ${toolbarH}px)`;
+  let h = toolbar.getBoundingClientRect().height;
+  if (modeToolbar) h += modeToolbar.getBoundingClientRect().height;
+  scroller.style.height = `calc(100vh - ${Math.ceil(h)}px)`;
 }
 
 // ---- Multiselect widget ----
@@ -156,52 +161,73 @@ function resetFilters(data) {
 }
 
 // ---- Metric computation from the pre-aggregated grid ----
-function sumCountsForSources(grid, city, monthKey, sources, statuses) {
-  let leads = 0, visit = 0, lost = 0, retailed = 0;
-  const cityNode = grid[city] && grid[city][monthKey];
-  if (!cityNode) return { leads, visit, lost, retailed };
-  for (const src of sources) {
-    const b = cityNode[src];
-    if (!b) continue;
-    for (const st of statuses) {
-      const v = b[st] || 0;
-      leads += v;
-      if (st === 'Visit') visit += v;
-      if (st === 'LostPurchased') lost += v;
-      if (st === 'Retailed') retailed += v;
-    }
-  }
-  return { leads, visit, lost, retailed };
+function zeroRawCounts() {
+  return { leads: 0, onCreate: { tds: 0, tdc: 0, token: 0, delivery: 0 }, onUpdate: { tds: 0, tdc: 0, token: 0, delivery: 0 } };
 }
 
-function metricValue(metricKey, counts, totalLeadsForContribution) {
+// Sums the grid's raw (both-modes) leaf shape across the given sources/statuses. Returned
+// shape mirrors the grid leaf: { leads, onCreate:{...}, onUpdate:{...} } -- callers pick the
+// active mode's fields with modeCounts() right before display/sort, so toggling the
+// reporting mode never requires re-aggregating from the raw rows.
+function sumCountsForSources(grid, city, monthKey, sources, statuses) {
+  const acc = zeroRawCounts();
+  const cityNode = grid[city] && grid[city][monthKey];
+  if (!cityNode) return acc;
+  for (const src of sources) {
+    const srcNode = cityNode[src];
+    if (!srcNode) continue;
+    for (const st of statuses) {
+      const b = srcNode[st];
+      if (!b) continue;
+      acc.leads += b.leads;
+      for (const key of MILESTONE_FIELDS) {
+        acc.onCreate[key] += b.onCreate[key];
+        acc.onUpdate[key] += b.onUpdate[key];
+      }
+    }
+  }
+  return acc;
+}
+
+// Flattens a raw (both-modes) counts object down to the fields the active reporting mode
+// should display: Leads is always attributed to the lead's own creation month/city/source,
+// so it is identical in both modes; only the four milestone counts differ by mode.
+function modeCounts(rawCounts, mode) {
+  const m = rawCounts[mode];
+  return { leads: rawCounts.leads, tds: m.tds, tdc: m.tdc, token: m.token, delivery: m.delivery };
+}
+
+function metricValue(metricKey, counts, totalLeadsForPct) {
   switch (metricKey) {
     case 'leads': return formatCount(counts.leads);
-    case 'visit': return formatCount(counts.visit);
-    case 'lost': return formatCount(counts.lost);
-    case 'retailed': return formatCount(counts.retailed);
-    case 'leadToVisit': return formatPct(counts.visit, counts.leads);
-    case 'leadToRetail': return formatPct(counts.retailed, counts.leads);
-    case 'visitToRetail': return formatPct(counts.retailed, counts.visit);
-    case 'leadToLost': return formatPct(counts.lost, counts.leads);
-    case 'contribution': return formatPct(counts.leads, totalLeadsForContribution);
+    case 'tds': return formatCount(counts.tds);
+    case 'tdc': return formatCount(counts.tdc);
+    case 'token': return formatCount(counts.token);
+    case 'delivery': return formatCount(counts.delivery);
+    // All four percentages share one denominator -- total leads created in the same
+    // reporting month (city-filtered, summed across the visible sources) -- never a
+    // previous funnel stage and never a per-source leads count. See spec section 3.
+    case 'tdsPct': return formatPct(counts.tds, totalLeadsForPct);
+    case 'tdcPct': return formatPct(counts.tdc, totalLeadsForPct);
+    case 'tokenPct': return formatPct(counts.token, totalLeadsForPct);
+    case 'deliveryPct': return formatPct(counts.delivery, totalLeadsForPct);
     default: return '-';
   }
 }
 
 // Raw numeric value for the same metric, used only for sorting (never shown).
 // Blank/zero-denominator cases are treated as 0 so sort order stays well-defined.
-function metricRawValue(metricKey, counts, totalLeadsForContribution) {
+function metricRawValue(metricKey, counts, totalLeadsForPct) {
   switch (metricKey) {
     case 'leads': return counts.leads || 0;
-    case 'visit': return counts.visit || 0;
-    case 'lost': return counts.lost || 0;
-    case 'retailed': return counts.retailed || 0;
-    case 'leadToVisit': return counts.leads > 0 ? (counts.visit / counts.leads) * 100 : 0;
-    case 'leadToRetail': return counts.leads > 0 ? (counts.retailed / counts.leads) * 100 : 0;
-    case 'visitToRetail': return counts.visit > 0 ? (counts.retailed / counts.visit) * 100 : 0;
-    case 'leadToLost': return counts.leads > 0 ? (counts.lost / counts.leads) * 100 : 0;
-    case 'contribution': return totalLeadsForContribution > 0 ? (counts.leads / totalLeadsForContribution) * 100 : 0;
+    case 'tds': return counts.tds || 0;
+    case 'tdc': return counts.tdc || 0;
+    case 'token': return counts.token || 0;
+    case 'delivery': return counts.delivery || 0;
+    case 'tdsPct': return totalLeadsForPct > 0 ? (counts.tds / totalLeadsForPct) * 100 : 0;
+    case 'tdcPct': return totalLeadsForPct > 0 ? (counts.tdc / totalLeadsForPct) * 100 : 0;
+    case 'tokenPct': return totalLeadsForPct > 0 ? (counts.token / totalLeadsForPct) * 100 : 0;
+    case 'deliveryPct': return totalLeadsForPct > 0 ? (counts.delivery / totalLeadsForPct) * 100 : 0;
     default: return 0;
   }
 }
@@ -337,7 +363,7 @@ function renderTable(data) {
     if (sourceStillActive) {
       const srcList = sortState.source === 'Total' ? activeSources : [sortState.source];
       const valueFor = (city) => {
-        const counts = sumCountsForSources(data.grid, city, sortState.monthKey, srcList, activeStatuses);
+        const counts = modeCounts(sumCountsForSources(data.grid, city, sortState.monthKey, srcList, activeStatuses), reportMode);
         const baseLeads = sortState.source === 'Total'
           ? counts.leads
           : sumCountsForSources(data.grid, city, sortState.monthKey, activeSources, activeStatuses).leads;
@@ -352,7 +378,14 @@ function renderTable(data) {
 
   // Body
   const tbody = document.createElement('tbody');
-  const grandTotals = {}; // key "monthKey|source" -> counts accumulated across visible cities
+  const grandTotals = {}; // key "monthKey|source" -> raw (both-modes) counts accumulated across visible cities
+  const addRawCounts = (acc, add) => {
+    acc.leads += add.leads;
+    for (const key of MILESTONE_FIELDS) {
+      acc.onCreate[key] += add.onCreate[key];
+      acc.onUpdate[key] += add.onUpdate[key];
+    }
+  };
 
   for (const city of orderedCities) {
     const tr = document.createElement('tr');
@@ -362,13 +395,11 @@ function renderTable(data) {
     tr.appendChild(cityTd);
 
     for (const monthKey of activeMonths) {
-      const totalCounts = sumCountsForSources(data.grid, city, monthKey, activeSources, activeStatuses);
+      const totalRawCounts = sumCountsForSources(data.grid, city, monthKey, activeSources, activeStatuses);
+      const totalCounts = modeCounts(totalRawCounts, reportMode);
       const gKey = `${monthKey}|Total`;
-      grandTotals[gKey] = grandTotals[gKey] || { leads: 0, visit: 0, lost: 0, retailed: 0 };
-      grandTotals[gKey].leads += totalCounts.leads;
-      grandTotals[gKey].visit += totalCounts.visit;
-      grandTotals[gKey].lost += totalCounts.lost;
-      grandTotals[gKey].retailed += totalCounts.retailed;
+      grandTotals[gKey] = grandTotals[gKey] || zeroRawCounts();
+      addRawCounts(grandTotals[gKey], totalRawCounts);
 
       if (collapsedMonths.has(monthKey)) {
         const td = document.createElement('td');
@@ -379,17 +410,15 @@ function renderTable(data) {
       }
 
       [...activeSources, 'Total'].forEach((source, sIdx) => {
-        const counts = source === 'Total'
-          ? totalCounts
+        const rawCounts = source === 'Total'
+          ? totalRawCounts
           : sumCountsForSources(data.grid, city, monthKey, [source], activeStatuses);
+        const counts = modeCounts(rawCounts, reportMode);
 
         if (source !== 'Total') {
           const sKey = `${monthKey}|${source}`;
-          grandTotals[sKey] = grandTotals[sKey] || { leads: 0, visit: 0, lost: 0, retailed: 0 };
-          grandTotals[sKey].leads += counts.leads;
-          grandTotals[sKey].visit += counts.visit;
-          grandTotals[sKey].lost += counts.lost;
-          grandTotals[sKey].retailed += counts.retailed;
+          grandTotals[sKey] = grandTotals[sKey] || zeroRawCounts();
+          addRawCounts(grandTotals[sKey], rawCounts);
         }
 
         const condensed = condensedSourceCols.has(`${monthKey}|${source}`);
@@ -423,7 +452,8 @@ function renderTable(data) {
   trGrand.appendChild(grandCityTd);
 
   for (const monthKey of activeMonths) {
-    const totalCounts = grandTotals[`${monthKey}|Total`] || { leads: 0, visit: 0, lost: 0, retailed: 0 };
+    const totalRawCounts = grandTotals[`${monthKey}|Total`] || zeroRawCounts();
+    const totalCounts = modeCounts(totalRawCounts, reportMode);
     if (collapsedMonths.has(monthKey)) {
       const td = document.createElement('td');
       td.className = 'col-month-start';
@@ -432,7 +462,7 @@ function renderTable(data) {
       continue;
     }
     [...activeSources, 'Total'].forEach((source, sIdx) => {
-      const counts = source === 'Total' ? totalCounts : (grandTotals[`${monthKey}|${source}`] || { leads: 0, visit: 0, lost: 0, retailed: 0 });
+      const counts = source === 'Total' ? totalCounts : modeCounts(grandTotals[`${monthKey}|${source}`] || zeroRawCounts(), reportMode);
       const condensed = condensedSourceCols.has(`${monthKey}|${source}`);
       const metrics = condensed ? METRICS.filter(m => METRICS_CONDENSED_KEYS.has(m.key)) : METRICS;
       metrics.forEach((m, mIdx) => {
@@ -536,6 +566,8 @@ function renderDataQuality(data) {
   const notMappedTotal = reasonMissingOwnership + reasonMissingInternalRecord
     + reasonSourceUnavailable + reasonMappingConflict;
 
+  const invalidMilestoneTotal = MILESTONE_FIELDS.reduce((s, k) => s + dq.invalidMilestoneDates[k], 0);
+
   // ---- Always-visible compact summary strip (shown whether the panel is expanded or
   // not), mirroring the headline numbers also shown on the KPI cards above ----
   const strip = document.getElementById('dqSummaryStrip');
@@ -549,6 +581,7 @@ function renderDataQuality(data) {
       { label: 'Duplicate IDs', value: dq.duplicateExternalIds, cls: dq.duplicateExternalIds > 0 ? 'bad' : 'good' },
       { label: 'Conflicting Mapping', value: reasonMappingConflict, cls: reasonMappingConflict > 0 ? 'bad' : 'good' },
       { label: 'Invalid Dates', value: dq.invalidDates, cls: dq.invalidDates > 0 ? 'warn' : 'good' },
+      { label: 'Invalid Milestone Dates', value: invalidMilestoneTotal, cls: invalidMilestoneTotal > 0 ? 'warn' : 'good' },
     ];
     strip.innerHTML = stripItems.map(s => `<span class="dq-strip-item">` +
       `<span class="dq-strip-value ${s.cls || ''}">${formatCount(s.value)}${s.pct ? ` <small>(${s.pct})</small>` : ''}</span>` +
@@ -561,6 +594,8 @@ function renderDataQuality(data) {
     { label: 'Leads with blank Current_Status', value: dq.blankStatus },
     { label: 'Duplicate Internal External Lead IDs', value: dq.internal.duplicateExternalLeadIds, cls: dq.internal.duplicateExternalLeadIds > 0 ? 'bad' : 'good' },
     { label: 'Rows with blank city (bucketed as "Unknown")', value: dq.blankCity },
+    { label: 'Invalid TDS / TDC / Token / Delivery dates', value: invalidMilestoneTotal, cls: invalidMilestoneTotal > 0 ? 'warn' : 'good' },
+    { label: 'Leads with conflicting milestone dates across duplicate rows', value: dq.conflictingMilestoneIds, cls: dq.conflictingMilestoneIds > 0 ? 'bad' : 'good' },
   ];
 
   const grid = document.createElement('div');
@@ -635,12 +670,23 @@ function renderDataQuality(data) {
   // ---- Reconciliation: two independent computations (ingestion-time dq counters vs. a
   // fresh sum over the final grid) must agree, for every check below ----
   let gridMappedTotal = 0, gridNotMappedTotal = 0;
+  const gridOnCreateTotals = { tds: 0, tdc: 0, token: 0, delivery: 0 };
+  const gridOnUpdateTotals = { tds: 0, tdc: 0, token: 0, delivery: 0 };
+  let milestonesNeverExceedLeads = true;
   for (const city of data.cities) {
     for (const monthKey of data.months) {
       gridMappedTotal += sumCountsForSources(data.grid, city, monthKey, ['Meta', 'Organic', 'Cross Sell'], STATUS_BUCKETS).leads;
       gridNotMappedTotal += sumCountsForSources(data.grid, city, monthKey, ['Not Mapped'], STATUS_BUCKETS).leads;
+      const all = sumCountsForSources(data.grid, city, monthKey, SOURCES, STATUS_BUCKETS);
+      for (const key of MILESTONE_FIELDS) {
+        gridOnCreateTotals[key] += all.onCreate[key];
+        gridOnUpdateTotals[key] += all.onUpdate[key];
+      }
+      if (MILESTONE_FIELDS.some(key => all.onCreate[key] > all.leads)) milestonesNeverExceedLeads = false;
     }
   }
+  const onCreateReconciles = MILESTONE_FIELDS.every(key => gridOnCreateTotals[key] === dq.onCreateTotals[key]);
+  const onUpdateReconciles = MILESTONE_FIELDS.every(key => gridOnUpdateTotals[key] === dq.onUpdateTotals[key]);
 
   const recon = document.createElement('div');
   recon.className = 'dq-recon';
@@ -656,6 +702,26 @@ function renderDataQuality(data) {
     {
       label: 'Grid-summed Not Mapped total (every City x Month) matches the ingestion-time count',
       ok: gridNotMappedTotal === notMappedTotal,
+    },
+    {
+      label: 'On Create: grid-summed TDS/TDC/Token/Delivery totals match the ingestion-time counts',
+      ok: onCreateReconciles,
+    },
+    {
+      label: 'On Update: grid-summed TDS/TDC/Token/Delivery totals match the ingestion-time counts',
+      ok: onUpdateReconciles,
+    },
+    {
+      label: 'On Create: no City/Month/Source/Status bucket has a milestone count exceeding its Leads count',
+      ok: milestonesNeverExceedLeads,
+    },
+    {
+      label: 'No invalid (unparseable) non-blank TDS/TDC/Token/Delivery dates',
+      ok: invalidMilestoneTotal === 0,
+    },
+    {
+      label: 'No leads with conflicting milestone dates across duplicate rows',
+      ok: dq.conflictingMilestoneIds === 0,
     },
     {
       label: 'All 11 specified "Lost Purchased" statuses are recognised verbatim',
@@ -686,40 +752,52 @@ function escapeHtml(s) {
 // ---- KPI cards: driven by the same filterState and sumCountsForSources aggregator as
 // the matrix below, so the headline numbers always match what the filtered table shows
 // (and move with the Month/City/Source/Status filters) instead of being a separate,
-// always-global computation. ----
+// always-global computation. The four milestone cards re-read from the same raw counts
+// via modeCounts(), so switching On Create/On Update updates them immediately with no
+// re-aggregation. ----
 function renderKpiCards(data) {
   const activeMonths = [...effectiveSet(filterState.months, data.months)];
   const activeCities = [...effectiveSet(filterState.cities, data.cities)];
   const activeSources = SOURCES.filter(s => effectiveSet(filterState.sources, SOURCES).has(s));
   const activeStatuses = [...effectiveSet(filterState.statuses, STATUS_BUCKETS)];
-  const matchedSources = activeSources.filter(s => s !== 'Not Mapped');
   const notMappedSources = activeSources.filter(s => s === 'Not Mapped');
 
-  let totalLeads = 0, visit = 0, lost = 0, retailed = 0, matched = 0, notMapped = 0;
+  const raw = zeroRawCounts();
+  let notMapped = 0;
   for (const city of activeCities) {
     for (const monthKey of activeMonths) {
       const all = sumCountsForSources(data.grid, city, monthKey, activeSources, activeStatuses);
-      totalLeads += all.leads;
-      visit += all.visit;
-      lost += all.lost;
-      retailed += all.retailed;
-      matched += sumCountsForSources(data.grid, city, monthKey, matchedSources, activeStatuses).leads;
+      raw.leads += all.leads;
+      for (const key of MILESTONE_FIELDS) { raw.onCreate[key] += all.onCreate[key]; raw.onUpdate[key] += all.onUpdate[key]; }
       notMapped += sumCountsForSources(data.grid, city, monthKey, notMappedSources, activeStatuses).leads;
     }
   }
+  const counts = modeCounts(raw, reportMode);
 
   const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
-  set('kpiTotalLeads', formatCount(totalLeads));
-  set('kpiVisit', formatCount(visit));
-  set('kpiVisitSub', `L2V: ${formatPct(visit, totalLeads)}`);
-  set('kpiLost', formatCount(lost));
-  set('kpiLostSub', `L2LP: ${formatPct(lost, totalLeads)}`);
-  set('kpiRetailed', formatCount(retailed));
-  set('kpiRetailedSub', `L2R: ${formatPct(retailed, totalLeads)}`);
-  set('kpiMatched', formatCount(matched));
-  set('kpiMatchedSub', `Mapping: ${formatPct(matched, totalLeads)}`);
+  set('kpiTotalLeads', formatCount(counts.leads));
+  set('kpiTds', formatCount(counts.tds));
+  set('kpiTdsSub', `TDS%: ${formatPct(counts.tds, counts.leads)}`);
+  set('kpiTdc', formatCount(counts.tdc));
+  set('kpiTdcSub', `TDC%: ${formatPct(counts.tdc, counts.leads)}`);
+  set('kpiToken', formatCount(counts.token));
+  set('kpiTokenSub', `Token%: ${formatPct(counts.token, counts.leads)}`);
+  set('kpiDelivery', formatCount(counts.delivery));
+  set('kpiDeliverySub', `Delivery%: ${formatPct(counts.delivery, counts.leads)}`);
   set('kpiNotMapped', formatCount(notMapped));
-  set('kpiNotMappedSub', formatPct(notMapped, totalLeads));
+  set('kpiNotMappedSub', formatPct(notMapped, counts.leads));
+}
+
+// ---- Reporting-mode toggle: re-renders from the already-fetched grid only -- no new
+// Google Sheets request -- and preserves every active filter, sort and expand/collapse
+// state, since none of that lives on `data` or gets touched here. ----
+function setReportMode(mode, data) {
+  if (reportMode === mode) return;
+  reportMode = mode;
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  const subtitle = document.getElementById('modeSubtitle');
+  if (subtitle) subtitle.textContent = REPORT_MODE_SUBTITLES[mode];
+  if (data) renderAll(data);
 }
 
 // ---- Expand All / Collapse All: operate on the same collapsedMonths /

@@ -1,7 +1,21 @@
 // Fetches both tabs, joins them, classifies every External row, and builds a
-// pre-aggregated grid: grid[city][monthKey][source][statusBucket] = count.
-// This grid is built ONCE per refresh; filter changes only read from it, so the
-// UI never has to re-scan the full raw row set when a filter is toggled.
+// pre-aggregated grid: grid[city][monthKey][source][statusBucket] = {
+//   leads,                         // leads created in this city/month/source/status -- same in both modes
+//   onCreate: { tds, tdc, token, delivery },  // milestones attributed to the LEAD's own creation month
+//   onUpdate: { tds, tdc, token, delivery },  // milestones attributed to the MILESTONE's own month
+// }
+// This grid is built ONCE per refresh; filter changes AND reporting-mode toggles only
+// read from it, so neither ever re-scans the full raw row set.
+//
+// On Create vs On Update only changes which monthKey a milestone event lands under --
+// never the row's City, Source or Status, which always come from the original lead
+// record (see resolveSource/classifyStatus below). This is why a single pass over the
+// External rows can populate both modes at once: for every row we know its own city,
+// source, status and lead-creation month up front, and attach each populated milestone
+// to grid[city][leadMonthKey][source][status].onCreate, and separately to
+// grid[city][<that milestone's own month>][source][status].onUpdate. The onUpdate target
+// bucket may be a month that has no leads of its own for that city/source/status --
+// that's expected (see spec section 9) and the bucket is auto-vivified on demand.
 
 async function fetchTabCsv(tabName) {
   const url = gvizCsvUrl(SHEET_ID, tabName);
@@ -69,6 +83,9 @@ function buildInternalIndex(internal) {
   return { map, dq };
 }
 
+// `ownershipRaw` is the External row's own-record reference used to join into Internal
+// (the External column is named "External_user_id" in the sheet; it plays the same
+// "Ownership" role the dashboard's data-quality labels describe).
 function resolveSource(ownershipRaw, internalIndex, dq) {
   if (isBlankLike(ownershipRaw)) {
     dq.ownershipBlank++;
@@ -112,13 +129,35 @@ function classifyStatus(rawStatus, dq) {
   return 'Other';
 }
 
+function zeroBucket() {
+  return {
+    leads: 0,
+    onCreate: { tds: 0, tdc: 0, token: 0, delivery: 0 },
+    onUpdate: { tds: 0, tdc: 0, token: 0, delivery: 0 },
+  };
+}
+
+function ensureBucket(grid, city, monthKey, source, statusBucket) {
+  if (!grid[city]) grid[city] = {};
+  if (!grid[city][monthKey]) grid[city][monthKey] = {};
+  if (!grid[city][monthKey][source]) grid[city][monthKey][source] = {};
+  if (!grid[city][monthKey][source][statusBucket]) {
+    grid[city][monthKey][source][statusBucket] = zeroBucket();
+  }
+  return grid[city][monthKey][source][statusBucket];
+}
+
+const MILESTONE_FIELDS = ['tds', 'tdc', 'token', 'delivery'];
+
 async function loadAndProcessData() {
   const [externalRaw, internalRaw] = await Promise.all([
     fetchTabCsv(TAB_EXTERNAL),
     fetchTabCsv(TAB_INTERNAL),
   ]);
 
-  requireColumns(externalRaw.colIdx, ['id', 'city', 'Lead_date', 'Current_Status', 'Ownership'], 'External');
+  requireColumns(externalRaw.colIdx,
+    ['id', 'city', 'Lead_date', 'Current_Status', 'External_user_id', 'TDS', 'TDC', 'Token', 'Delivery'],
+    'External');
 
   const internalIndex = buildInternalIndex(internalRaw);
 
@@ -134,6 +173,12 @@ async function loadAndProcessData() {
     blankStatus: 0,
     invalidDates: 0,
     blankCity: 0,
+    invalidMilestoneDates: { tds: 0, tdc: 0, token: 0, delivery: 0 },
+    conflictingMilestoneIds: 0,
+    // Ingestion-time running totals, used in render.js to independently cross-check the
+    // grid-summed totals for each mode (see "Data reconciliation" in render.js).
+    onCreateTotals: { tds: 0, tdc: 0, token: 0, delivery: 0 },
+    onUpdateTotals: { tds: 0, tdc: 0, token: 0, delivery: 0 },
     internal: internalIndex.dq,
   };
 
@@ -142,13 +187,18 @@ async function loadAndProcessData() {
   const cityCol = colIdx['city'];
   const dateCol = colIdx['Lead_date'];
   const statusCol = colIdx['Current_Status'];
-  const ownershipCol = colIdx['Ownership'];
+  const ownershipCol = colIdx['External_user_id'];
+  const milestoneCol = { tds: colIdx['TDS'], tdc: colIdx['TDC'], token: colIdx['Token'], delivery: colIdx['Delivery'] };
 
   // Track duplicate External "id" values (should be 0 on clean data, but verify every refresh).
   const seenIds = new Set();
   let dupIdCount = 0;
 
-  // grid[city][monthKey][source][statusBucket] = count
+  // For every id that recurs across rows, track the distinct non-blank raw values seen for
+  // each milestone field, so a genuine conflict (same lead, different recorded dates) can be
+  // flagged rather than silently resolved by picking whichever row happened to come first.
+  const idMilestoneValues = new Map();
+
   const grid = {};
   const citySet = new Set();
   const monthSet = new Set();
@@ -156,31 +206,61 @@ async function loadAndProcessData() {
 
   for (const r of externalRaw.rows) {
     const rawId = r[idCol];
+    let idNorm = '';
     if (!isBlankLike(rawId)) {
-      const idNorm = normId(rawId);
+      idNorm = normId(rawId);
       if (seenIds.has(idNorm)) dupIdCount++; else seenIds.add(idNorm);
     }
 
     let city = r[cityCol];
     if (isBlankLike(city)) { dq.blankCity++; city = 'Unknown'; } else { city = String(city).trim(); }
 
-    const date = parseFlexibleDate(r[dateCol]);
-    if (!date) { dq.invalidDates++; skippedInvalidDate++; continue; }
-    const monthKey = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+    const leadDate = parseFlexibleDate(r[dateCol]);
+    if (!leadDate) { dq.invalidDates++; skippedInvalidDate++; continue; }
+    const leadMonthKey = dateToMonthKey(leadDate);
 
     const source = resolveSource(r[ownershipCol], internalIndex, dq);
     const statusBucket = classifyStatus(r[statusCol], dq);
 
     citySet.add(city);
-    monthSet.add(monthKey);
+    monthSet.add(leadMonthKey);
 
-    if (!grid[city]) grid[city] = {};
-    if (!grid[city][monthKey]) grid[city][monthKey] = {};
-    if (!grid[city][monthKey][source]) {
-      grid[city][monthKey][source] = { Visit: 0, LostPurchased: 0, Retailed: 0, Other: 0 };
+    const leadBucket = ensureBucket(grid, city, leadMonthKey, source, statusBucket);
+    leadBucket.leads++;
+
+    if (idNorm) {
+      if (!idMilestoneValues.has(idNorm)) {
+        idMilestoneValues.set(idNorm, { tds: new Set(), tdc: new Set(), token: new Set(), delivery: new Set() });
+      }
+      const rec = idMilestoneValues.get(idNorm);
+      for (const key of MILESTONE_FIELDS) {
+        const raw = r[milestoneCol[key]];
+        if (!isBlankLike(raw)) rec[key].add(String(raw).trim());
+      }
     }
-    grid[city][monthKey][source][statusBucket]++;
+
+    for (const key of MILESTONE_FIELDS) {
+      const raw = r[milestoneCol[key]];
+      if (isBlankLike(raw)) continue; // not reached yet -- never a milestone completion
+      const mDate = parseFlexibleDate(raw);
+      if (!mDate) { dq.invalidMilestoneDates[key]++; continue; }
+      const mMonthKey = dateToMonthKey(mDate);
+      monthSet.add(mMonthKey);
+
+      leadBucket.onCreate[key]++;
+      dq.onCreateTotals[key]++;
+
+      const updateBucket = ensureBucket(grid, city, mMonthKey, source, statusBucket);
+      updateBucket.onUpdate[key]++;
+      dq.onUpdateTotals[key]++;
+    }
   }
+
+  let conflictingMilestoneIds = 0;
+  for (const rec of idMilestoneValues.values()) {
+    if (MILESTONE_FIELDS.some(key => rec[key].size > 1)) conflictingMilestoneIds++;
+  }
+  dq.conflictingMilestoneIds = conflictingMilestoneIds;
 
   dq.duplicateExternalIds = dupIdCount;
   dq.skippedInvalidDate = skippedInvalidDate;
