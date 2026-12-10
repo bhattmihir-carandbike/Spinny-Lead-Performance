@@ -202,7 +202,7 @@ html, body {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 11px 14px;
+  padding: 14px 14px;
   border-radius: 12px;
   box-shadow: 0 1px 3px rgba(16, 24, 40, 0.05);
   border: 1px solid rgba(17, 24, 39, 0.04);
@@ -400,7 +400,7 @@ html, body {
   text-align: left;
   background: #fafbff;
   border: none;
-  padding: 8px 16px;
+  padding: 10px 16px;
   font-size: 12.5px;
   font-weight: 700;
   color: var(--color-text);
@@ -593,6 +593,17 @@ html, body {
   overflow: auto;
   height: 70vh; /* fallback; updateMatrixLayout() in render.js sets the precise value */
 }
+
+/* Invisible trailing spacer after .matrix-card, inside the same flex container. Needed
+   because this layout engine does not extend a flex container's sticky "room" from the
+   container's own padding-bottom -- only from an actual following sibling's height -- so
+   without this, .matrix-card's position:sticky never engages (confirmed empirically: the
+   element barely fits its flex container once #tableScroll is sized to ~100vh, leaving no
+   slack for the sticky algorithm to work with). Purely structural, never meant to be
+   scrolled into view in normal use. */
+.matrix-sticky-spacer {
+  height: 60vh;
+}
 table.matrix-table {
   border-collapse: separate;
   border-spacing: 0;
@@ -602,7 +613,7 @@ table.matrix-table {
   transition: opacity 0.12s ease;
 }
 .matrix-table th, .matrix-table td {
-  padding: 6px 10px;
+  padding: 7px 10px;
   border: 1px solid #eef0f5;
   text-align: center;
   vertical-align: middle;
