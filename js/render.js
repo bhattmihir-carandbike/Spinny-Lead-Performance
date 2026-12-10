@@ -5,8 +5,28 @@ const filterState = {
   sources: new Set(SOURCES),
   statuses: new Set(STATUS_BUCKETS),
 };
+// Every Month starts collapsed and every Source starts condensed on a fresh load (see
+// resetExpandCollapseDefaults, called from app.js after each successful fetch) --
+// collapsedMonths holds Months the user has explicitly expanded out of that default, and
+// expandedSourceCols (keys "monthKey|source") holds Sources explicitly expanded to all nine
+// metrics within an expanded Month. Absence from either set means "still at its default".
 const collapsedMonths = new Set();
-const condensedSourceCols = new Set(); // keys "monthKey|source"
+const expandedSourceCols = new Set(); // keys "monthKey|source"
+
+// Which Source groups are visible for a Month: just "Total" while the Month itself is
+// collapsed (Meta/Organic/Cross Sell/Not Mapped stay hidden), or every active Source plus
+// Total once the Month is expanded.
+function sourcesForMonth(monthKey, activeSources) {
+  return collapsedMonths.has(monthKey) ? ['Total'] : [...activeSources, 'Total'];
+}
+// A collapsed Month always shows its Total group condensed (Leads + Delivery% only),
+// regardless of any per-source expansion recorded earlier in the session; once the Month
+// is expanded, each Source defaults to condensed until explicitly expanded via
+// expandedSourceCols.
+function isSourceCondensed(monthKey, source) {
+  if (collapsedMonths.has(monthKey)) return true;
+  return !expandedSourceCols.has(`${monthKey}|${source}`);
+}
 // Active reporting mode ('onCreate' | 'onUpdate'). Switching it only re-renders from the
 // already-fetched grid (see dataPipeline.js) -- no new Google Sheets request.
 let reportMode = 'onCreate';
@@ -261,12 +281,8 @@ function renderTable(data) {
   // Build column plan: list of {monthKey, source, metricKey, isFirstInMonth, isFirstInGroup, isLastInGroup}
   const columnPlan = [];
   for (const monthKey of activeMonths) {
-    if (collapsedMonths.has(monthKey)) {
-      columnPlan.push({ monthKey, source: 'Total', metricKey: 'leads', collapsedMonth: true, isFirstInMonth: true, isFirstInGroup: true, isLastInGroup: true });
-      continue;
-    }
-    [...activeSources, 'Total'].forEach((source, sIdx) => {
-      const condensed = condensedSourceCols.has(`${monthKey}|${source}`);
+    sourcesForMonth(monthKey, activeSources).forEach((source, sIdx) => {
+      const condensed = isSourceCondensed(monthKey, source);
       const metrics = condensed ? METRICS.filter(m => METRICS_CONDENSED_KEYS.has(m.key)) : METRICS;
       metrics.forEach((m, mIdx) => {
         columnPlan.push({
@@ -300,38 +316,33 @@ function renderTable(data) {
   }
   thead.appendChild(tr1);
 
-  // Row 2: Source groups (skipped for collapsed months, which already consumed their one column in row1 via rowSpan trick)
+  // Row 2: Source groups. While a Month is collapsed, only its Total group appears here and
+  // isn't independently clickable -- expanding it is only reachable by expanding the Month
+  // first (see sourcesForMonth / isSourceCondensed).
   const tr2 = document.createElement('tr');
   for (const monthKey of activeMonths) {
-    if (collapsedMonths.has(monthKey)) {
-      const th = document.createElement('th');
-      th.className = 'th-row2 grp-total col-month-start';
-      th.rowSpan = 2;
-      th.innerHTML = `<span class="group-label-center">Leads</span>`;
-      tr2.appendChild(th);
-      continue;
-    }
-    [...activeSources, 'Total'].forEach((source, sIdx) => {
+    const monthCollapsed = collapsedMonths.has(monthKey);
+    sourcesForMonth(monthKey, activeSources).forEach((source, sIdx) => {
       const key = `${monthKey}|${source}`;
-      const condensed = condensedSourceCols.has(key);
+      const condensed = isSourceCondensed(monthKey, source);
       const count = condensed ? METRICS.filter(m => METRICS_CONDENSED_KEYS.has(m.key)).length : METRICS.length;
       const th = document.createElement('th');
       th.className = `th-row2 grp-${SOURCE_CSS_CLASS[source]}${sIdx === 0 ? ' col-month-start' : ''}`;
       th.colSpan = count;
       const arrow = condensed ? '&#9656;' : '&#9662;';
-      th.innerHTML = `<span class="group-label-center" data-source-toggle="${key}">${arrow} ${source}</span>`;
+      const toggleAttr = monthCollapsed ? '' : ` data-source-toggle="${key}"`;
+      th.innerHTML = `<span class="group-label-center"${toggleAttr}>${arrow} ${source}</span>`;
       tr2.appendChild(th);
     });
   }
   thead.appendChild(tr2);
 
-  // Row 3: metric labels, clickable for sorting (skip for collapsed months -- already rowSpan=2 above)
+  // Row 3: metric labels, clickable for sorting
   const tr3 = document.createElement('tr');
   for (const monthKey of activeMonths) {
-    if (collapsedMonths.has(monthKey)) continue;
-    [...activeSources, 'Total'].forEach((source, sIdx) => {
+    sourcesForMonth(monthKey, activeSources).forEach((source, sIdx) => {
       const key = `${monthKey}|${source}`;
-      const condensed = condensedSourceCols.has(key);
+      const condensed = isSourceCondensed(monthKey, source);
       const metrics = condensed ? METRICS.filter(m => METRICS_CONDENSED_KEYS.has(m.key)) : METRICS;
       metrics.forEach((m, mIdx) => {
         const th = document.createElement('th');
@@ -401,15 +412,7 @@ function renderTable(data) {
       grandTotals[gKey] = grandTotals[gKey] || zeroRawCounts();
       addRawCounts(grandTotals[gKey], totalRawCounts);
 
-      if (collapsedMonths.has(monthKey)) {
-        const td = document.createElement('td');
-        td.className = 'cell-total col-month-start';
-        td.textContent = formatCount(totalCounts.leads);
-        tr.appendChild(td);
-        continue;
-      }
-
-      [...activeSources, 'Total'].forEach((source, sIdx) => {
+      sourcesForMonth(monthKey, activeSources).forEach((source, sIdx) => {
         const rawCounts = source === 'Total'
           ? totalRawCounts
           : sumCountsForSources(data.grid, city, monthKey, [source], activeStatuses);
@@ -421,7 +424,7 @@ function renderTable(data) {
           addRawCounts(grandTotals[sKey], rawCounts);
         }
 
-        const condensed = condensedSourceCols.has(`${monthKey}|${source}`);
+        const condensed = isSourceCondensed(monthKey, source);
         const metrics = condensed ? METRICS.filter(m => METRICS_CONDENSED_KEYS.has(m.key)) : METRICS;
         metrics.forEach((m, mIdx) => {
           const td = document.createElement('td');
@@ -454,16 +457,9 @@ function renderTable(data) {
   for (const monthKey of activeMonths) {
     const totalRawCounts = grandTotals[`${monthKey}|Total`] || zeroRawCounts();
     const totalCounts = modeCounts(totalRawCounts, reportMode);
-    if (collapsedMonths.has(monthKey)) {
-      const td = document.createElement('td');
-      td.className = 'col-month-start';
-      td.textContent = formatCount(totalCounts.leads);
-      trGrand.appendChild(td);
-      continue;
-    }
-    [...activeSources, 'Total'].forEach((source, sIdx) => {
+    sourcesForMonth(monthKey, activeSources).forEach((source, sIdx) => {
       const counts = source === 'Total' ? totalCounts : modeCounts(grandTotals[`${monthKey}|${source}`] || zeroRawCounts(), reportMode);
-      const condensed = condensedSourceCols.has(`${monthKey}|${source}`);
+      const condensed = isSourceCondensed(monthKey, source);
       const metrics = condensed ? METRICS.filter(m => METRICS_CONDENSED_KEYS.has(m.key)) : METRICS;
       metrics.forEach((m, mIdx) => {
         const td = document.createElement('td');
@@ -491,7 +487,7 @@ function renderTable(data) {
     el.addEventListener('click', (e) => {
       e.stopPropagation();
       const key = el.getAttribute('data-source-toggle');
-      if (condensedSourceCols.has(key)) condensedSourceCols.delete(key); else condensedSourceCols.add(key);
+      if (expandedSourceCols.has(key)) expandedSourceCols.delete(key); else expandedSourceCols.add(key);
       renderTable(data);
     });
   });
@@ -801,17 +797,28 @@ function setReportMode(mode, data) {
 }
 
 // ---- Expand All / Collapse All: operate on the same collapsedMonths /
-// condensedSourceCols state the individual chevrons use, so there is exactly one
+// expandedSourceCols state the individual chevrons use, so there is exactly one
 // source of truth for expand/collapse state. ----
 function expandAllGroups(data) {
   collapsedMonths.clear();
-  condensedSourceCols.clear();
+  data.months.forEach(m => SOURCES_WITH_TOTAL.forEach(s => expandedSourceCols.add(`${m}|${s}`)));
   renderTable(data);
 }
 function collapseAllGroups(data) {
   data.months.forEach(m => collapsedMonths.add(m));
-  data.months.forEach(m => SOURCES_WITH_TOTAL.forEach(s => condensedSourceCols.add(`${m}|${s}`)));
+  expandedSourceCols.clear();
   renderTable(data);
+}
+
+// ---- Default Month/Source expand-collapse state: every Month collapsed (showing only its
+// Total group's Leads + Delivery%), every Source condensed. Called once per fresh data load
+// (initial load, explicit Refresh, and the stale-cache fallback) -- never from a filter,
+// sort or reporting-mode change, so those keep whatever expand/collapse state the user left
+// the matrix in during the session. ----
+function resetExpandCollapseDefaults(data) {
+  collapsedMonths.clear();
+  data.months.forEach(m => collapsedMonths.add(m));
+  expandedSourceCols.clear();
 }
 
 function renderAll(data) {

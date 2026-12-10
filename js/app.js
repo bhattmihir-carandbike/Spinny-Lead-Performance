@@ -57,6 +57,7 @@ async function refresh(isInitial) {
     setStatus('ok', 'Live');
     setLastRefreshText(data.refreshedAt, false);
     try { localStorage.setItem(CACHE_KEY, serializeForCache(data)); } catch (e) { /* storage may be unavailable; non-fatal */ }
+    resetExpandCollapseDefaults(data);
     renderFilters(data);
     renderAll(data);
   } catch (err) {
@@ -75,6 +76,7 @@ async function refresh(isInitial) {
           document.getElementById('appMain').classList.remove('hidden');
           setStatus('stale', 'Stale (cached)');
           setLastRefreshText(currentData.refreshedAt, true);
+          resetExpandCollapseDefaults(currentData);
           renderFilters(currentData);
           renderAll(currentData);
         }
