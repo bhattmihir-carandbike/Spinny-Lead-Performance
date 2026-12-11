@@ -19,12 +19,12 @@ const expandedSourceCols = new Set(); // keys "monthKey|source"
 function sourcesForMonth(monthKey, activeSources) {
   return collapsedMonths.has(monthKey) ? ['Total'] : [...activeSources, 'Total'];
 }
-// A collapsed Month always shows its Total group condensed (Leads + Delivery% only),
-// regardless of any per-source expansion recorded earlier in the session; once the Month
-// is expanded, each Source defaults to condensed until explicitly expanded via
-// expandedSourceCols.
+// Every Source (Total included) defaults to condensed until explicitly expanded via
+// expandedSourceCols, independently of whether its Month is collapsed or expanded --
+// Meta/Organic/Cross Sell/Not Mapped simply aren't in sourcesForMonth's list while the
+// Month is collapsed, but Total always is, so Total's own expand/collapse control must
+// keep working (and keep its own per-month state) the whole time its Month is collapsed.
 function isSourceCondensed(monthKey, source) {
-  if (collapsedMonths.has(monthKey)) return true;
   return !expandedSourceCols.has(`${monthKey}|${source}`);
 }
 // Active reporting mode ('onCreate' | 'onUpdate'). Switching it only re-renders from the
@@ -316,12 +316,13 @@ function renderTable(data) {
   }
   thead.appendChild(tr1);
 
-  // Row 2: Source groups. While a Month is collapsed, only its Total group appears here and
-  // isn't independently clickable -- expanding it is only reachable by expanding the Month
-  // first (see sourcesForMonth / isSourceCondensed).
+  // Row 2: Source groups. While a Month is collapsed, only its Total group appears here --
+  // but it keeps its own expand/collapse control the whole time, independently of the
+  // Month's own state (see isSourceCondensed): Meta/Organic/Cross Sell/Not Mapped are the
+  // only groups that actually require expanding the Month first, simply because
+  // sourcesForMonth() doesn't list them until then.
   const tr2 = document.createElement('tr');
   for (const monthKey of activeMonths) {
-    const monthCollapsed = collapsedMonths.has(monthKey);
     sourcesForMonth(monthKey, activeSources).forEach((source, sIdx) => {
       const key = `${monthKey}|${source}`;
       const condensed = isSourceCondensed(monthKey, source);
@@ -330,8 +331,7 @@ function renderTable(data) {
       th.className = `th-row2 grp-${SOURCE_CSS_CLASS[source]}${sIdx === 0 ? ' col-month-start' : ''}`;
       th.colSpan = count;
       const arrow = condensed ? '&#9656;' : '&#9662;';
-      const toggleAttr = monthCollapsed ? '' : ` data-source-toggle="${key}"`;
-      th.innerHTML = `<span class="group-label-center"${toggleAttr}>${arrow} ${source}</span>`;
+      th.innerHTML = `<span class="group-label-center" data-source-toggle="${key}">${arrow} ${source}</span>`;
       tr2.appendChild(th);
     });
   }
